@@ -42,9 +42,13 @@ export interface PyxRun extends PromiseLike<void> {
 }
 export interface Pyxlator {
     play(o?: PyxPlay): PyxRun;
-    /** a standing glow of dots around the button, 0..1, for a hover before the press (say, how close the pointer is to the
-     *  button). It eases to each new value; 0 fades it out and removes it. A play() takes over from it. Nothing with reduced motion */
-    glow(amount: number): void;
+    /** a standing glow of dots, 0..1, for a hover before the press (say, how close the pointer is to the button). Pass `from` (the
+     *  pointer, window coordinates) and the dots stream from its side toward the button; without it they gather round the button.
+     *  It eases to each new value; 0 fades it out and removes it. A play() takes over from it. Nothing with reduced motion */
+    glow(amount: number, from?: {
+        x: number;
+        y: number;
+    }): void;
     /** change settings between runs */
     set(o: PyxlateOptions): void;
     /** stop any run and forget the element */

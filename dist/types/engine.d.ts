@@ -124,13 +124,24 @@ export declare function drawPyx(ctx: CanvasRenderingContext2D, g: PyxGrid, u: nu
     paper?: string;
     mask?: HTMLCanvasElement;
 }): void;
-/** a standing glow of dots around `at` (the button's center, in the grid's units), for a hover that hasn't pressed anything yet.
- *  `amount` 0..1: at 0 nothing; as it rises the dots spread out from the button and fill in (more of them, bigger), warm by the
- *  button and cool further out. They shimmer with `ms`, so a held hover stays alive */
+/** a standing glow of dots for a hover that hasn't pressed anything yet. `at` is the button's center (the grid's units); `hole`
+ *  (the button's box) is left clear so the button stays on top.
+ *  With `from` (the pointer) the dots stream from the pointer's side toward the button, along the line between them, thickest at
+ *  the button; without it they gather round the button. `amount` 0..1: at 0 nothing; as it rises there are more of them, bigger.
+ *  Warm by the button, cool further out. They move with `ms`, so a held hover stays alive */
 export declare function drawPyxGlow(ctx: CanvasRenderingContext2D, g: PyxGrid, amount: number, ms: number, s: PyxSettings, colors: string[], at: {
     x: number;
     y: number;
-}): void;
+}, from?: {
+    x: number;
+    y: number;
+} | null, hole?: {
+    x: number;
+    y: number;
+    w: number;
+    h: number;
+    r: number;
+} | null): void;
 /** reduced motion: nothing moves. A soft accent edge comes and goes over `T` while it runs (`p` 0..1) */
 export declare function drawPyxCalm(ctx: CanvasRenderingContext2D, T: PyxRect, p: number, accent: string): void;
 export {};

@@ -52,9 +52,10 @@ export interface PyxRun extends PromiseLike<void> {
 }
 export interface Pyxlator {
     play(o?: PyxPlay): PyxRun;
-    /** a standing glow of dots around the button, 0..1, for a hover before the press (say, how close the pointer is to the
-     *  button). It eases to each new value; 0 fades it out and removes it. A play() takes over from it. Nothing with reduced motion */
-    glow(amount: number): void;
+    /** a standing glow of dots, 0..1, for a hover before the press (say, how close the pointer is to the button). Pass `from` (the
+     *  pointer, window coordinates) and the dots stream from its side toward the button; without it they gather round the button.
+     *  It eases to each new value; 0 fades it out and removes it. A play() takes over from it. Nothing with reduced motion */
+    glow(amount: number, from?: { x: number; y: number }): void;
     /** change settings between runs */
     set(o: PyxlateOptions): void;
     /** stop any run and forget the element */
@@ -96,10 +97,11 @@ const follow = (root: Element, path: number[]): HTMLElement | null => path.reduc
 export function pyxlate(target: HTMLElement, options: PyxlateOptions = {}): Pyxlator {
     let opts = { ...options };
     let current: PyxRun | null = null;
-    let glowStop: (() => void) | null = null, glowTo = 0;
+    let glowStop: (() => void) | null = null, glowTo = 0, glowFrom: { x: number; y: number } | null = null, glowEase: { x: number; y: number } | null = null;
 
-    function glow(amount: number) {
+    function glow(amount: number, from?: { x: number; y: number }) {
         glowTo = Math.max(0, Math.min(1, amount));
+        if (from) glowFrom = from;
         if (glowStop || glowTo === 0 || current) return;
         if (opts.reducedMotion ?? matchMedia("(prefers-reduced-motion: reduce)").matches) return;
         const s: PyxSettings = { ...PYX_DEFAULTS, ...pick(opts) }, cs = getComputedStyle(target), bg = solidBackground(target);
@@ -111,7 +113,7 @@ export function pyxlate(target: HTMLElement, options: PyxlateOptions = {}): Pyxl
         document.body.append(canvas);
         let g: PyxGrid | null = null, gw = -1, gh = -1, shown = 0, last = performance.now(), raf = 0;
         const t0 = last;
-        const stop = () => { cancelAnimationFrame(raf); canvas.remove(); glowStop = null; };
+        const stop = () => { cancelAnimationFrame(raf); canvas.remove(); glowStop = null; glowEase = null; };
         glowStop = stop;
         const frame = (now: number) => {
             if (!ctx) return stop();
@@ -130,7 +132,11 @@ export function pyxlate(target: HTMLElement, options: PyxlateOptions = {}): Pyxl
             }
             ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, canvas.width, canvas.height);
             ctx.setTransform(dpr, 0, 0, dpr, r.left * dpr, r.top * dpr);
-            drawPyxGlow(ctx, g, shown, now - t0, s, colors, at);
+            // the pointer, in the element's units, eased so the stream swings round smoothly
+            const pf = glowFrom ? { x: glowFrom.x - r.left, y: glowFrom.y - r.top } : null;
+            if (pf) { glowEase ??= pf; const e = 1 - Math.exp(-dt / 60); glowEase = { x: glowEase.x + (pf.x - glowEase.x) * e, y: glowEase.y + (pf.y - glowEase.y) * e }; }
+            const hole = b ? { x: b.left - r.left, y: b.top - r.top, w: b.width, h: b.height, r: Math.min(b.height / 2, parseFloat(getComputedStyle(opts.button!).borderTopLeftRadius) || 0) } : null;
+            drawPyxGlow(ctx, g, shown, now - t0, s, colors, at, pf ? glowEase : null, hole);
             raf = requestAnimationFrame(frame);
         };
         raf = requestAnimationFrame(frame);

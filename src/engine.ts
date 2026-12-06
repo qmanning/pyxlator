@@ -365,18 +365,39 @@ export function drawPyx(ctx: CanvasRenderingContext2D, g: PyxGrid, u: number, ms
     colors.forEach((c, i) => { ctx.fillStyle = c; ctx.fill(paths[i]); });
 }
 
-/** a standing glow of dots around `at` (the button's center, in the grid's units), for a hover that hasn't pressed anything yet.
- *  `amount` 0..1: at 0 nothing; as it rises the dots spread out from the button and fill in (more of them, bigger), warm by the
- *  button and cool further out. They shimmer with `ms`, so a held hover stays alive */
-export function drawPyxGlow(ctx: CanvasRenderingContext2D, g: PyxGrid, amount: number, ms: number, s: PyxSettings, colors: string[], at: { x: number; y: number }) {
+/** a standing glow of dots for a hover that hasn't pressed anything yet. `at` is the button's center (the grid's units); `hole`
+ *  (the button's box) is left clear so the button stays on top.
+ *  With `from` (the pointer) the dots stream from the pointer's side toward the button, along the line between them, thickest at
+ *  the button; without it they gather round the button. `amount` 0..1: at 0 nothing; as it rises there are more of them, bigger.
+ *  Warm by the button, cool further out. They move with `ms`, so a held hover stays alive */
+export function drawPyxGlow(ctx: CanvasRenderingContext2D, g: PyxGrid, amount: number, ms: number, s: PyxSettings, colors: string[], at: { x: number; y: number }, from?: { x: number; y: number } | null, hole?: { x: number; y: number; w: number; h: number; r: number } | null) {
     if (amount <= 0.005) return;
     const cell = g.cell, T = g.T, nB = Math.max(1, colors.length), paths = Array.from({ length: nB }, () => new Path2D());
     const L = (0.08 + 0.5 * amount) * Math.max(T.w, T.h), step = Math.floor(ms / 110), flick = Math.floor(ms / 50);
     for (let k = 0; k < g.n; k++) {
         if (!g.inside[k]) continue;
         const i = k % g.cols, j = Math.floor(k / g.cols), x = T.x + i * cell, y = T.y + j * cell;
-        const d = Math.hypot(x + cell / 2 - at.x, y + cell / 2 - at.y), f = d / L;
-        let v = amount * Math.exp(-(f ** 1.6)) * (0.8 + 0.4 * hash(k, step, 61));
+        const cx = x + cell / 2, cy = y + cell / 2;
+        if (hole) {   // the button stays clear, above the dots (a rounded box with a little air round it)
+            const hx = Math.abs(cx - (hole.x + hole.w / 2)) - (hole.w / 2 - hole.r), hy = Math.abs(cy - (hole.y + hole.h / 2)) - (hole.h / 2 - hole.r);
+            if (Math.hypot(Math.max(hx, 0), Math.max(hy, 0)) + Math.min(Math.max(hx, hy), 0) - hole.r < cell * 0.75) continue;
+        }
+        let v: number, f: number;
+        if (from) {
+            // a stream from the pointer's direction into the button: it reaches further back toward the pointer (and fills in) as
+            // the amount rises. t runs 0 at its far end to 1 at the button; q is how far off its line
+            const px = from.x - at.x, py = from.y - at.y, pl = Math.max(1e-3, Math.hypot(px, py));
+            const len = Math.max(3 * cell, (0.15 + 0.8 * amount) * Math.max(T.w, T.h)), sx = at.x + (px / pl) * len, sy = at.y + (py / pl) * len;
+            const dx = at.x - sx, dy = at.y - sy;
+            const t = ((cx - sx) * dx + (cy - sy) * dy) / (len * len), q = Math.abs((cx - sx) * dy - (cy - sy) * dx) / len;
+            const W = Math.max(2 * cell, (0.35 + 0.65 * amount) * T.h * 0.6), along = t < 0 ? Math.exp(-(((t * len) / (3 * cell)) ** 2)) : t > 1 ? Math.exp(-((((t - 1) * len) / (2.5 * cell)) ** 2)) : 1;
+            const flow = 0.8 + 0.2 * Math.sin((t * len) / (3 * cell) - ms / 90);   // ripples running toward the button
+            v = (0.35 + 0.9 * amount) * (0.25 + 0.75 * clamp(t) ** 1.3) * along * Math.exp(-((q / W) ** 2)) * flow * (0.85 + 0.3 * hash(k, step, 61));
+            f = 1 - clamp(t);
+        } else {
+            f = Math.hypot(cx - at.x, cy - at.y) / L;
+            v = amount * Math.exp(-(f ** 1.6)) * (0.8 + 0.4 * hash(k, step, 61));
+        }
         if (s.glitch && hash(k, flick, 63) < 0.08 * s.glitch) v *= 0.3;
         v *= s.intensity;
         if (v < 0.14 || v <= g.bay[k] * 0.9) continue;   // the ordered dither: more dots as it rises, so it fills in near the button

@@ -354,15 +354,32 @@ function drawPyx(ctx, g, u, ms, s, colors, o = {}) {
     ctx.fill(paths[i]);
   });
 }
-function drawPyxGlow(ctx, g, amount, ms, s, colors, at) {
+function drawPyxGlow(ctx, g, amount, ms, s, colors, at, from, hole) {
   if (amount <= 5e-3) return;
   const cell = g.cell, T = g.T, nB = Math.max(1, colors.length), paths = Array.from({ length: nB }, () => new Path2D());
   const L = (0.08 + 0.5 * amount) * Math.max(T.w, T.h), step = Math.floor(ms / 110), flick = Math.floor(ms / 50);
   for (let k = 0; k < g.n; k++) {
     if (!g.inside[k]) continue;
     const i = k % g.cols, j = Math.floor(k / g.cols), x = T.x + i * cell, y = T.y + j * cell;
-    const d = Math.hypot(x + cell / 2 - at.x, y + cell / 2 - at.y), f = d / L;
-    let v = amount * Math.exp(-(f ** 1.6)) * (0.8 + 0.4 * hash(k, step, 61));
+    const cx = x + cell / 2, cy = y + cell / 2;
+    if (hole) {
+      const hx = Math.abs(cx - (hole.x + hole.w / 2)) - (hole.w / 2 - hole.r), hy = Math.abs(cy - (hole.y + hole.h / 2)) - (hole.h / 2 - hole.r);
+      if (Math.hypot(Math.max(hx, 0), Math.max(hy, 0)) + Math.min(Math.max(hx, hy), 0) - hole.r < cell * 0.75) continue;
+    }
+    let v, f;
+    if (from) {
+      const px = from.x - at.x, py = from.y - at.y, pl = Math.max(1e-3, Math.hypot(px, py));
+      const len = Math.max(3 * cell, (0.15 + 0.8 * amount) * Math.max(T.w, T.h)), sx = at.x + px / pl * len, sy = at.y + py / pl * len;
+      const dx = at.x - sx, dy = at.y - sy;
+      const t = ((cx - sx) * dx + (cy - sy) * dy) / (len * len), q = Math.abs((cx - sx) * dy - (cy - sy) * dx) / len;
+      const W = Math.max(2 * cell, (0.35 + 0.65 * amount) * T.h * 0.6), along = t < 0 ? Math.exp(-((t * len / (3 * cell)) ** 2)) : t > 1 ? Math.exp(-(((t - 1) * len / (2.5 * cell)) ** 2)) : 1;
+      const flow = 0.8 + 0.2 * Math.sin(t * len / (3 * cell) - ms / 90);
+      v = (0.35 + 0.9 * amount) * (0.25 + 0.75 * clamp(t) ** 1.3) * along * Math.exp(-((q / W) ** 2)) * flow * (0.85 + 0.3 * hash(k, step, 61));
+      f = 1 - clamp(t);
+    } else {
+      f = Math.hypot(cx - at.x, cy - at.y) / L;
+      v = amount * Math.exp(-(f ** 1.6)) * (0.8 + 0.4 * hash(k, step, 61));
+    }
     if (s.glitch && hash(k, flick, 63) < 0.08 * s.glitch) v *= 0.3;
     v *= s.intensity;
     if (v < 0.14 || v <= g.bay[k] * 0.9) continue;
@@ -439,9 +456,10 @@ var follow = (root, path) => path.reduce((e, i) => e?.children[i] ?? null, root)
 function pyxlate(target, options = {}) {
   let opts = { ...options };
   let current = null;
-  let glowStop = null, glowTo = 0;
-  function glow(amount) {
+  let glowStop = null, glowTo = 0, glowFrom = null, glowEase = null;
+  function glow(amount, from) {
     glowTo = Math.max(0, Math.min(1, amount));
+    if (from) glowFrom = from;
     if (glowStop || glowTo === 0 || current) return;
     if (opts.reducedMotion ?? matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const s = { ...PYX_DEFAULTS, ...pick(opts) }, cs = getComputedStyle(target), bg = solidBackground(target);
@@ -457,6 +475,7 @@ function pyxlate(target, options = {}) {
       cancelAnimationFrame(raf);
       canvas.remove();
       glowStop = null;
+      glowEase = null;
     };
     glowStop = stop;
     const frame = (now) => {
@@ -481,7 +500,14 @@ function pyxlate(target, options = {}) {
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       ctx.setTransform(dpr, 0, 0, dpr, r.left * dpr, r.top * dpr);
-      drawPyxGlow(ctx, g, shown, now - t0, s, colors, at);
+      const pf = glowFrom ? { x: glowFrom.x - r.left, y: glowFrom.y - r.top } : null;
+      if (pf) {
+        glowEase ?? (glowEase = pf);
+        const e = 1 - Math.exp(-dt / 60);
+        glowEase = { x: glowEase.x + (pf.x - glowEase.x) * e, y: glowEase.y + (pf.y - glowEase.y) * e };
+      }
+      const hole = b ? { x: b.left - r.left, y: b.top - r.top, w: b.width, h: b.height, r: Math.min(b.height / 2, parseFloat(getComputedStyle(opts.button).borderTopLeftRadius) || 0) } : null;
+      drawPyxGlow(ctx, g, shown, now - t0, s, colors, at, pf ? glowEase : null, hole);
       raf = requestAnimationFrame(frame);
     };
     raf = requestAnimationFrame(frame);

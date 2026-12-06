@@ -298,7 +298,7 @@ async function playRow() {
 }
 $("rowBtn").onclick = playRow;
 
-// glow on hover: dots gather around the button, more of them the closer the pointer gets (few at the far end, full by the button)
+// glow on hover: dots stream from the pointer's side toward the button, more of them the closer it gets (few at the far end, full by the button)
 $("glowOn").checked = !!S.glow;
 $("glowOn").onchange = (e) => { S.glow = e.target.checked; save(); if (!S.glow) rowGlow?.glow(0); note(S.glow ? "Move your mouse along the row toward the button" : "Press the button"); };
 let rowGlow = null;
@@ -308,7 +308,7 @@ $("rowEl").addEventListener("pointermove", (e) => {
   rowGlow.set({ ...options(), button: $("rowBtn"), side: "right" });
   const r = $("rowEl").getBoundingClientRect(), b = $("rowBtn").getBoundingClientRect();
   const d = Math.hypot(e.clientX - (b.left + b.width / 2), e.clientY - (b.top + b.height / 2));
-  rowGlow.glow(0.18 + 0.82 * Math.max(0, 1 - d / (r.width * 0.92)) ** 1.2);   // a few dots even at the far end
+  rowGlow.glow(0.18 + 0.82 * Math.max(0, 1 - d / (r.width * 0.92)) ** 1.2, { x: e.clientX, y: e.clientY });   // from the pointer's side; a few dots even at the far end
 });
 $("rowEl").addEventListener("pointerleave", () => rowGlow?.glow(0));
 $("rowBtn").addEventListener("pointerdown", () => rowGlow?.glow(0), true);

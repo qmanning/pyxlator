@@ -78,13 +78,13 @@ card.addEventListener("pointerenter", (e) => {
 
 ### A glow before the press
 
-`fx.glow(amount)` (0 to 1) gathers dots around the button: a few at low amounts, filled in near 1. It eases to each new value, and a `play()` takes over from it. For a row, tie it to how close the pointer is to the button:
+`fx.glow(amount, from)` (0 to 1) streams dots into the button from the direction of `from` (the pointer): short and sparse at low amounts, longer and filled in near 1. The button stays clear, on top. It eases to each new value, and a `play()` takes over from it. For a row, tie it to how close the pointer is to the button:
 
 ```js
 row.addEventListener("pointermove", (e) => {
     const r = row.getBoundingClientRect(), b = button.getBoundingClientRect();
     const d = Math.hypot(e.clientX - (b.left + b.width / 2), e.clientY - (b.top + b.height / 2));
-    fx.glow(0.18 + 0.82 * Math.max(0, 1 - d / r.width));
+    fx.glow(0.18 + 0.82 * Math.max(0, 1 - d / r.width), { x: e.clientX, y: e.clientY });
 });
 row.addEventListener("pointerleave", () => fx.glow(0));
 ```
