@@ -38,6 +38,9 @@ export interface PyxPlay {
     swap?: () => void;
     /** true: the dome holds once it's full (it keeps shimmering) until you call release(), for real work that takes a while */
     hold?: boolean;
+    /** grow from this point instead of the button (window coordinates, like a pointer event's clientX and clientY): the dome
+     *  starts on the element's edge nearest it. For a hover: pass where the pointer came in. The button isn't pressed */
+    from?: { x: number; y: number };
 }
 export interface PyxRun extends PromiseLike<void> {
     /** the work is done: the dome clears and the run finishes */
@@ -100,7 +103,8 @@ export function pyxlate(target: HTMLElement, options: PyxlateOptions = {}): Pyxl
         const cs = getComputedStyle(target), bg = solidBackground(target);
         const colors = (opts.colors?.length ? opts.colors : PYX_COLORS).map((c) => parseColor(c) || "#FF9933").map((c) => (opts.relight === false ? c : relight(c, parseColor(bg) || "#FFFFFF")));
         const radius = opts.radius ?? (parseFloat(cs.borderTopLeftRadius) || 0);
-        const btn = opts.button ?? null;
+        const btn = p.from ? null : opts.button ?? null;
+        const r0 = target.getBoundingClientRect(), fromAt = p.from ? { x: p.from.x - r0.left, y: p.from.y - r0.top } : null;
 
         // ---- the copy: what was there, laid over the element ----
         const restorePos = cs.position === "static" ? target.style.position : null;
@@ -136,8 +140,9 @@ export function pyxlate(target: HTMLElement, options: PyxlateOptions = {}): Pyxl
             T = { x: 0, y: 0, w: r.width, h: r.height };
             let at = { x: r.width / 2, y: -1 };
             const b0 = liveButton();
-            if (b0) { const b = b0.getBoundingClientRect(); at = { x: b.left + b.width / 2 - r.left, y: b.top + b.height / 2 - r.top }; }
-            g = pyxGrid(T, pyxSide(T, at, opts.side ?? (btn ? undefined : "top")), s, radius);
+            if (fromAt) at = { x: fromAt.x * (r.width / Math.max(1, r0.width)), y: fromAt.y * (r.height / Math.max(1, r0.height)) };
+            else if (b0) { const b = b0.getBoundingClientRect(); at = { x: b.left + b.width / 2 - r.left, y: b.top + b.height / 2 - r.top }; }
+            g = pyxGrid(T, pyxSide(T, at, fromAt ? undefined : opts.side ?? (btn ? undefined : "top")), s, radius);
             mask.width = g.cols; mask.height = g.rows; mimg = mctx?.createImageData(g.cols, g.rows);
         };
         buildGrid(target.getBoundingClientRect());

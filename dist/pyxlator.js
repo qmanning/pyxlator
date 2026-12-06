@@ -428,7 +428,8 @@ function pyxlate(target, options = {}) {
     const cs = getComputedStyle(target), bg = solidBackground(target);
     const colors = (opts.colors?.length ? opts.colors : PYX_COLORS).map((c) => parseColor(c) || "#FF9933").map((c) => opts.relight === false ? c : relight(c, parseColor(bg) || "#FFFFFF"));
     const radius = opts.radius ?? (parseFloat(cs.borderTopLeftRadius) || 0);
-    const btn = opts.button ?? null;
+    const btn = p.from ? null : opts.button ?? null;
+    const r0 = target.getBoundingClientRect(), fromAt = p.from ? { x: p.from.x - r0.left, y: p.from.y - r0.top } : null;
     const restorePos = cs.position === "static" ? target.style.position : null;
     if (restorePos !== null) target.style.position = "relative";
     const layer = document.createElement("div"), inner = document.createElement("div");
@@ -469,11 +470,12 @@ function pyxlate(target, options = {}) {
       T = { x: 0, y: 0, w: r.width, h: r.height };
       let at = { x: r.width / 2, y: -1 };
       const b0 = liveButton();
-      if (b0) {
+      if (fromAt) at = { x: fromAt.x * (r.width / Math.max(1, r0.width)), y: fromAt.y * (r.height / Math.max(1, r0.height)) };
+      else if (b0) {
         const b = b0.getBoundingClientRect();
         at = { x: b.left + b.width / 2 - r.left, y: b.top + b.height / 2 - r.top };
       }
-      g = pyxGrid(T, pyxSide(T, at, opts.side ?? (btn ? void 0 : "top")), s, radius);
+      g = pyxGrid(T, pyxSide(T, at, fromAt ? void 0 : opts.side ?? (btn ? void 0 : "top")), s, radius);
       mask.width = g.cols;
       mask.height = g.rows;
       mimg = mctx?.createImageData(g.cols, g.rows);

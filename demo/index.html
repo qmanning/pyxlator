@@ -32,6 +32,18 @@
   .scene[hidden] { display: none !important; }
 
   /* inside: a card with its button */
+  .inside { display: flex; flex-direction: column; align-items: center; gap: 28px; }
+  /* an on/off switch: the thumb springs across */
+  .switch { display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--muted); cursor: pointer; user-select: none; }
+  .switch input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+  .switch .track { position: relative; width: 36px; height: 20px; border-radius: 999px; background: var(--line); transition: background .25s ease; flex: none; }
+  .switch .track::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: var(--text);
+    transition: transform .45s cubic-bezier(.3, 1.45, .55, 1); }
+  .switch input:checked + .track { background: var(--yellow); }
+  .switch input:checked + .track::after { transform: translateX(16px); background: #1a1205; }
+  .switch input:focus-visible + .track { outline: 2px solid var(--text); outline-offset: 2px; }
+  .switch:has(input:checked) { color: var(--text); }
+  @media (prefers-reduced-motion: reduce) { .switch .track, .switch .track::after { transition: none; } }
   .card { width: 380px; padding: 28px; border-radius: 22px; background: #1d1d21; border: 1px solid var(--line); display: flex; flex-direction: column; gap: 10px; }
   .card h2 { margin: 0; font-size: 20px; }
   .card p { margin: 0; color: var(--muted); }
@@ -96,8 +108,9 @@
   </div>
 
   <div class="stage">
-    <section class="scene" id="inside">
+    <section class="scene inside" id="inside">
       <div class="card" id="card"></div>
+      <label class="switch"><input type="checkbox" role="switch" id="hoverOn"><span class="track" aria-hidden="true"></span>Burst on hover</label>
     </section>
 
     <section class="scene doc" id="outside" hidden>
@@ -208,7 +221,7 @@ const SLIDERS = [
   ["sizeJitter", "Size variance", 0, 1, 0.01],
   ["echoX", "Echo offset X", -24, 24, 0.5, "px"], ["echoY", "Echo offset Y", -24, 24, 0.5, "px"],
 ];
-const fresh = () => ({ ...PYX_DEFAULTS, colors: [...PYX_COLORS], relight: true, hold: false, reduced: false, scene: "inside" });
+const fresh = () => ({ ...PYX_DEFAULTS, colors: [...PYX_COLORS], relight: true, hold: false, reduced: false, hover: false, scene: "inside" });
 let S = { ...fresh(), ...(JSON.parse(localStorage.getItem(KEY) || "null") || {}) };
 const save = () => localStorage.setItem(KEY, JSON.stringify(S));
 
@@ -231,7 +244,7 @@ function renderControls() {
   $("relight").checked = S.relight; $("hold").checked = S.hold; $("reduced").checked = S.reduced;
 }
 for (const k of ["relight", "hold", "reduced"]) $(k).addEventListener("change", (e) => { S[k] = e.target.checked; save(); });
-$("reset").onclick = () => { S = { ...fresh(), scene: S.scene }; save(); renderControls(); };
+$("reset").onclick = () => { S = { ...fresh(), scene: S.scene }; save(); renderControls(); $("hoverOn").checked = false; };
 $("copy").onclick = async () => {
   const out = Object.fromEntries(SLIDERS.map(([k]) => [k, S[k]])); out.colors = S.colors; out.relight = S.relight;
   await navigator.clipboard.writeText(JSON.stringify(out, null, 2)); $("copy").textContent = "Copied"; setTimeout(() => ($("copy").textContent = "Copy settings"), 1400);
@@ -263,6 +276,15 @@ async function playPage() {
   await run; busy = false; note("Saved. Press it again");
 }
 $("exportBtn").onclick = playPage;
+
+// hover: the burst grows from the edge where the pointer comes in (nothing changes underneath, it just plays)
+$("hoverOn").checked = !!S.hover;
+$("hoverOn").onchange = (e) => { S.hover = e.target.checked; save(); note(S.hover ? "Move your mouse into the card from any side" : "Press the button"); };
+$("card").addEventListener("pointerenter", (e) => {
+  if (!S.hover || busy || e.pointerType === "touch") return;
+  busy = true; note("Playing from where you came in");
+  pyxlate($("card"), options()).play({ from: { x: e.clientX, y: e.clientY } }).then(() => { busy = false; note("Move out and back in from another side"); });
+});
 
 let joined = false;
 function rowSet(j) { joined = j; $("rowBtn").textContent = j ? "Leave" : "Join"; $("rowBtn").classList.toggle("leave", j); $("rowNote").textContent = j ? "Thursday, 2 pm · You and 6 others" : "Thursday, 2 pm · 6 going"; }

@@ -66,6 +66,16 @@ run.release();                          // now it clears and twinkles away
 await run;                              // resolves when everything is put back
 ```
 
+### On hover
+
+Pass where the pointer came in, and the burst grows from that spot on the nearest edge. Nothing needs to change underneath:
+
+```js
+card.addEventListener("pointerenter", (e) => {
+    pyxlate(card).play({ from: { x: e.clientX, y: e.clientY } });
+});
+```
+
 ### React
 
 Copy `react/usePyxlator.ts` beside `pyxlator.js` (or install the package):
@@ -116,7 +126,7 @@ Set your state in `swap`. React draws the new content while the old copy is stil
 
 The demo's **Copy settings** gives JSON you can pass straight to `pyxlate()`.
 
-`fx.play({ swap, hold })` returns a run you can `await`, with `release()` and `cancel()`. `fx.destroy()` stops any run.
+`fx.play({ swap, hold, from })` returns a run you can `await`, with `release()` and `cancel()`. `from` (window coordinates) starts the burst there instead of at the button. `fx.destroy()` stops any run.
 
 ## Reduced motion
 

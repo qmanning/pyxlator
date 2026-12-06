@@ -25,6 +25,12 @@ export interface PyxPlay {
     swap?: () => void;
     /** true: the dome holds once it's full (it keeps shimmering) until you call release(), for real work that takes a while */
     hold?: boolean;
+    /** grow from this point instead of the button (window coordinates, like a pointer event's clientX and clientY): the dome
+     *  starts on the element's edge nearest it. For a hover: pass where the pointer came in. The button isn't pressed */
+    from?: {
+        x: number;
+        y: number;
+    };
 }
 export interface PyxRun extends PromiseLike<void> {
     /** the work is done: the dome clears and the run finishes */
