@@ -255,7 +255,7 @@ function drawPyx(ctx, g, u, ms, s, colors, o = {}) {
     } else drawStrips(b.image, 0, 0, 1, "source-over");
     ctx.restore();
   }
-  const bandT = seg(u, 0.03, 0.27), bandH = (0.2 + 0.35 * s.pull) * g.depthMax * smooth(bandT) * (1 - smooth(seg(u, 0.26, 0.34)));
+  const bandT = seg(u, 0.03, 0.27), bandH = (0.32 + 0.3 * s.pull) * g.depthMax * smooth(bandT) * (1 - smooth(seg(u, 0.26, 0.34)));
   const { R, soft } = pyxDome(g, u, s);
   const clear = smooth(seg(u, HOLD_AT, 0.55)), clearR = clear * g.maxD * 1.15;
   const tAmp = smooth(seg(u, 0.42, 0.54)) * s.tingle * 1.5, tail = seg(u, 0.5, 0.985);
@@ -276,18 +276,22 @@ function drawPyx(ctx, g, u, ms, s, colors, o = {}) {
     const x = T.x + k % g.cols * cell, y = T.y + Math.floor(k / g.cols) * cell, into = R - g.d[k];
     let v = 0, ci = 0, sparkle = false;
     if (bandH > 0.5) {
-      const along = (sd.nx ? Math.floor(k / g.cols) : k % g.cols) * cell, t = ms / 1e3;
-      const w = Math.max(24, (sd.nx ? T.h : T.w) * 0.1);
-      const n = 0.5 * Math.sin(along / (w * 1.7) + t * 2.3 + 1.3) + 0.3 * Math.sin(along / (w * 0.8) - t * 3.7 + 4.1) + 0.2 * Math.sin(along / (w * 0.37) + t * 6.1 + 2.2);
-      const top = Math.max(1, bandH * (1 - 0.22 * (g.lat[k] / g.maxLat) ** 2) * (1 + 0.5 * n)), f = g.depth[k] / top;
-      if (f < 1.15) {
-        v = Math.max(0, 1 - f) ** 1.2 * 0.62 + Math.max(0, 0.24 * (1 - Math.abs(f - 0.9) * 5));
+      const along = (sd.nx ? Math.floor(k / g.cols) : k % g.cols) * cell, t = ms / 1e3, L = sd.nx ? T.h : T.w;
+      const vn = (x2, seed) => {
+        const i0 = Math.floor(x2), fr = x2 - i0, e = fr * fr * (3 - 2 * fr);
+        return hash(i0, 0, seed) * (1 - e) + hash(i0 + 1, 0, seed) * e;
+      };
+      const w = Math.max(16, L / 9);
+      const n = 0.6 * vn(along / w + t * 0.8, 51) + 0.4 * vn(along / (w * 0.4) - t * 1.7, 53) + 0.08 * Math.sin(along / (w * 0.3) + t * 7);
+      const top = Math.max(1, bandH * (0.3 + 1.05 * n) * (1 - 0.22 * (g.lat[k] / g.maxLat) ** 2)), f = g.depth[k] / top;
+      if (f < 1.12) {
+        v = 0.55 * Math.max(0, 1 - f) ** 0.9 + 0.55 * Math.exp(-(((f - 0.86) / 0.17) ** 2));
         v *= 0.7 + 0.6 * hash(k, Math.floor(ms / 90), 23);
         if (s.glitch && hash(k, flick, 5) < 0.12 * s.glitch) v *= 0.3;
-        ci = ring(clamp((1.1 - f) / 0.8)) + g.rnd[k] * 0.05;
-      } else if (f < 1.9 && hash(k, Math.floor(ms / 70), 37) < 0.07 * (1.9 - f)) {
-        v = 0.5;
-        ci = ring(0.05 + 0.2 * g.rnd[k]);
+        ci = ring(clamp((1.1 - f) / 0.8)) + 0.3 * n + g.rnd[k] * 0.05;
+      } else if (f < 2 && hash(k, Math.floor(ms / 70), 37) < 0.06 * (2 - f)) {
+        v = 0.6;
+        ci = ring(0.05 + 0.2 * g.rnd[k]) + 0.3 * n;
       }
     }
     if (R > 0 && into > 0) {
