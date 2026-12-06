@@ -102,9 +102,19 @@ export declare function pyxDome(g: PyxGrid, u: number, s: Pick<PyxSettings, "spr
     R: number;
     soft: number;
 };
+type RiseS = Pick<PyxSettings, "spread" | "pull" | "bend" | "durationMs" | "riseVariance">;
+/** the build-up at cell `k`: how high its tongue reaches there (`top`, before the band fades) and the lumpy noise behind it (`n`).
+ *  Its clock is the run's (not the wall's) and stops when the burst starts, so the burst launches from exactly these tongues */
+export declare function pyxRise(g: PyxGrid, k: number, u: number, s: RiseS): {
+    top: number;
+    n: number;
+};
+/** how far the dome's front is past cell `k` (> 0: inside the dome). The front starts as the build-up's tongues and the dome
+ *  pushes them out, the middle first, so the burst is the build-up going on, not a second shape */
+export declare function pyxInto(g: PyxGrid, k: number, u: number, s: RiseS, R: number): number;
 /** the reveal at u, one RGBA pixel per cell (`out`: cols x rows x 4): alpha 255 where what's under the effect shows (the dome's middle
  *  has passed), 0 where the old content stays; `invert` flips it (a mask that keeps the old content) */
-export declare function pyxReveal(g: PyxGrid, u: number, s: Pick<PyxSettings, "spread">, out: Uint8ClampedArray, invert?: boolean): void;
+export declare function pyxReveal(g: PyxGrid, u: number, s: RiseS, out: Uint8ClampedArray, invert?: boolean): void;
 /** draws the run at `u` into `ctx` (its units: the grid's), `ms` its wall time (the sparkle's steps follow it, so a held dome keeps
  *  shimmering). `before` (optional) is what was there: drawn pulled, echoed and leaning, and cut away where the dome has revealed what's
  *  under it; without it the dots alone play over the live content. `paper` fills behind the picture while it moves. `mask` is a scratch
@@ -116,3 +126,4 @@ export declare function drawPyx(ctx: CanvasRenderingContext2D, g: PyxGrid, u: nu
 }): void;
 /** reduced motion: nothing moves. A soft accent edge comes and goes over `T` while it runs (`p` 0..1) */
 export declare function drawPyxCalm(ctx: CanvasRenderingContext2D, T: PyxRect, p: number, accent: string): void;
+export {};

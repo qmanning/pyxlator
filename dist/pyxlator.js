@@ -191,10 +191,28 @@ function pyxDome(g, u, s) {
   const burst = seg(u, 0.23, HOLD_AT), grow = 1 - (1 - burst) ** 4;
   return { R: grow * g.maxD * 1.04, soft: (0.1 + 0.25 * s.spread) * g.depthMax };
 }
+var vn = (x, seed) => {
+  const i0 = Math.floor(x), fr = x - i0, e = fr * fr * (3 - 2 * fr);
+  return hash(i0, 0, seed) * (1 - e) + hash(i0 + 1, 0, seed) * e;
+};
+function pyxRise(g, k, u, s) {
+  const sd = g.o, cell = g.cell, T = g.T, along = (sd.nx ? Math.floor(k / g.cols) : k % g.cols) * cell, L = sd.nx ? T.h : T.w;
+  const t = Math.min(u, 0.23) * s.durationMs / 1e3, w = Math.max(16, L / 9);
+  const n = 0.6 * vn(along / w + t * 0.8, 51) + 0.4 * vn(along / (w * 0.4) - t * 1.7, 53) + 0.08 * Math.sin(along / (w * 0.3) + t * 7);
+  const rv = s.riseVariance ?? 1, reach = Math.max(0.06, 0.825 + (n - 0.5) * 1.05 * rv);
+  const h = (0.32 + 0.3 * s.pull) * g.depthMax * smooth(seg(u, 0.03, 0.23));
+  return { top: Math.max(1, h * reach * (1 - 0.22 * (g.lat[k] / g.maxLat) ** 2)), n };
+}
+function pyxInto(g, k, u, s, R) {
+  if (u < 0.23) return -1;
+  const x = g.lat[k] * (0.7 + 0.9 * s.bend) / Math.max(1, R), dome = R * Math.max(0, 1 - 0.5 * x * x);
+  const r = pyxRise(g, k, u, s);
+  return r.top + dome * (1 + 0.45 * Math.max(0, r.n) * (s.riseVariance ?? 1)) - g.depth[k];
+}
 function pyxReveal(g, u, s, out, invert = false) {
   const { R, soft } = pyxDome(g, u, s), all = u >= REVEAL_DONE, none = u < 0.23;
   for (let k = 0; k < g.n; k++) {
-    const on = g.inside[k] && (all || !none && clamp((R - g.d[k] - soft * 0.5) / (soft * 0.8)) > g.bay2[k]);
+    const on = g.inside[k] && (all || !none && clamp((pyxInto(g, k, u, s, R) - soft * 0.5) / (soft * 0.8)) > g.bay2[k]);
     out[k * 4 + 3] = on !== invert ? 255 : 0;
   }
 }
@@ -255,7 +273,7 @@ function drawPyx(ctx, g, u, ms, s, colors, o = {}) {
     } else drawStrips(b.image, 0, 0, 1, "source-over");
     ctx.restore();
   }
-  const bandT = seg(u, 0.03, 0.27), bandH = (0.32 + 0.3 * s.pull) * g.depthMax * smooth(bandT) * (1 - smooth(seg(u, 0.26, 0.34)));
+  const bandFade = 1 - smooth(seg(u, 0.26, 0.34)), bandOn = u > 0.03 && bandFade > 0;
   const { R, soft } = pyxDome(g, u, s);
   const clear = smooth(seg(u, HOLD_AT, 0.55)), clearR = clear * g.maxD * 1.15;
   const tAmp = smooth(seg(u, 0.42, 0.54)) * s.tingle * 1.5, tail = seg(u, 0.5, 0.985);
@@ -273,37 +291,31 @@ function drawPyx(ctx, g, u, ms, s, colors, o = {}) {
   }
   for (let k = 0; k < g.n; k++) {
     if (!g.inside[k]) continue;
-    const x = T.x + k % g.cols * cell, y = T.y + Math.floor(k / g.cols) * cell, into = R - g.d[k];
+    const x = T.x + k % g.cols * cell, y = T.y + Math.floor(k / g.cols) * cell;
+    const rise = bandOn || u >= 0.23 ? pyxRise(g, k, u, s) : null, into = rise && u >= 0.23 ? pyxInto(g, k, u, s, R) : -1;
     let v = 0, ci = 0, sparkle = false;
-    if (bandH > 0.5) {
-      const along = (sd.nx ? Math.floor(k / g.cols) : k % g.cols) * cell, t = ms / 1e3, L = sd.nx ? T.h : T.w;
-      const vn = (x2, seed) => {
-        const i0 = Math.floor(x2), fr = x2 - i0, e = fr * fr * (3 - 2 * fr);
-        return hash(i0, 0, seed) * (1 - e) + hash(i0 + 1, 0, seed) * e;
-      };
-      const w = Math.max(16, L / 9);
-      const n = 0.6 * vn(along / w + t * 0.8, 51) + 0.4 * vn(along / (w * 0.4) - t * 1.7, 53) + 0.08 * Math.sin(along / (w * 0.3) + t * 7);
-      const rv = s.riseVariance ?? 1, reach = Math.max(0.06, 0.825 + (n - 0.5) * 1.05 * rv);
-      const top = Math.max(1, bandH * reach * (1 - 0.22 * (g.lat[k] / g.maxLat) ** 2)), f = g.depth[k] / top;
+    if (rise && bandOn) {
+      const n = rise.n, top = rise.top * bandFade, f = g.depth[k] / top, absorbed = into > 0 ? clamp(1 - into / (0.5 * soft)) : 1;
       if (f < 1.12) {
         v = 0.55 * Math.max(0, 1 - f) ** 0.9 + 0.55 * Math.exp(-(((f - 0.86) / 0.17) ** 2));
         v *= 0.7 + 0.6 * hash(k, Math.floor(ms / 90), 23);
         if (s.glitch && hash(k, flick, 5) < 0.12 * s.glitch) v *= 0.3;
+        v *= absorbed;
         ci = ring(clamp((1.1 - f) / 0.8)) + 0.3 * n + g.rnd[k] * 0.05;
       } else if (f < 2 && hash(k, Math.floor(ms / 70), 37) < 0.06 * (2 - f)) {
         v = 0.6;
         ci = ring(0.05 + 0.2 * g.rnd[k]) + 0.3 * n;
       }
     }
-    if (R > 0 && into > 0) {
-      const f = g.d[k] / R, front = 0.88 * Math.exp(-((into / soft - 0.45) ** 2) * 2), body = (0.4 + 0.25 * s.spread) * (0.45 + 0.55 * f);
+    if (rise && into > 0) {
+      const f = clamp(g.depth[k] / (g.depth[k] + into)), front = 0.88 * Math.exp(-((into / soft - 0.45) ** 2) * 2), body = (0.4 + 0.25 * s.spread) * (0.45 + 0.55 * f);
       let dv = Math.max(front, body);
       const keep = Math.min(1, Math.exp(-g.e[k] / (8 * cell)) * (1 + Math.exp(-g.corner[k] / (12 * cell))));
       if (clear > 0) dv *= Math.max(clamp((g.d[k] - clearR) / soft), keep * (1 - clear * 0.5));
       if (s.glitch) dv += (hash(k, flick, 7) - 0.5) * 0.25 * s.glitch * Math.max(env2, u >= HOLD_AT && clear === 0 ? 0.6 : 0);
       if (dv > v) {
         v = dv;
-        ci = ring(clamp(1 - f)) + g.rnd[k] * 0.05;
+        ci = ring(clamp(1 - f)) + 0.3 * rise.n + g.rnd[k] * 0.05;
       }
     }
     if (tAmp > 0) {

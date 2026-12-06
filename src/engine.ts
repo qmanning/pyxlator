@@ -6,7 +6,7 @@
 //   0.02-0.26  pull in    the content smears toward the button: rainbow echoes on that side, rows lean, it stretches; a sparse
 //                         halftone band rises along the edge nearest the button
 //   0.26-0.36  snap       the content springs back as the band bursts
-//   0.23-0.37  burst      a FILLED dome shoots out of that edge (quartic ease out) to the far edge: concentric rings, warm at the front
+//   0.23-0.37  burst      the tongues surge on as a FILLED dome (quartic ease out) to the far edge: concentric rings, warm at the front
 //   0.37       hold       (the app's export: the dome holds here, shimmering, until the file is written: HOLD_AT)
 //   0.37-0.56  clear      the dome clears from the button's side out, revealing what's under it; edges and corners keep their dots
 //   0.42-1.00  tingle     the dots left sparkle, a dotted outline runs round the edge, and every dot winks out on its own until none are left
@@ -207,12 +207,35 @@ export function pyxDome(g: PyxGrid, u: number, s: Pick<PyxSettings, "spread">): 
     const burst = seg(u, 0.23, HOLD_AT), grow = 1 - (1 - burst) ** 4;
     return { R: grow * g.maxD * 1.04, soft: (0.1 + 0.25 * s.spread) * g.depthMax };
 }
+type RiseS = Pick<PyxSettings, "spread" | "pull" | "bend" | "durationMs" | "riseVariance">;
+const vn = (x: number, seed: number) => { const i0 = Math.floor(x), fr = x - i0, e = fr * fr * (3 - 2 * fr); return hash(i0, 0, seed) * (1 - e) + hash(i0 + 1, 0, seed) * e; };
+/** the build-up at cell `k`: how high its tongue reaches there (`top`, before the band fades) and the lumpy noise behind it (`n`).
+ *  Its clock is the run's (not the wall's) and stops when the burst starts, so the burst launches from exactly these tongues */
+export function pyxRise(g: PyxGrid, k: number, u: number, s: RiseS): { top: number; n: number } {
+    const sd = g.o, cell = g.cell, T = g.T, along = (sd.nx ? Math.floor(k / g.cols) : k % g.cols) * cell, L = sd.nx ? T.h : T.w;
+    const t = Math.min(u, 0.23) * s.durationMs / 1000, w = Math.max(16, L / 9);
+    // lumpy value noise along the edge (two layers sliding opposite ways) plus a wobble: some parts surge, others lag
+    const n = 0.6 * vn(along / w + t * 0.8, 51) + 0.4 * vn(along / (w * 0.4) - t * 1.7, 53) + 0.08 * Math.sin(along / (w * 0.3) + t * 7);
+    const rv = s.riseVariance ?? 1, reach = Math.max(0.06, 0.825 + (n - 0.5) * 1.05 * rv);   // rv 0: all one height
+    const h = (0.32 + 0.3 * s.pull) * g.depthMax * smooth(seg(u, 0.03, 0.23));
+    return { top: Math.max(1, h * reach * (1 - 0.22 * (g.lat[k] / g.maxLat) ** 2)), n };
+}
+/** how far the dome's front is past cell `k` (> 0: inside the dome). The front starts as the build-up's tongues and the dome
+ *  pushes them out, the middle first, so the burst is the build-up going on, not a second shape */
+export function pyxInto(g: PyxGrid, k: number, u: number, s: RiseS, R: number): number {
+    if (u < 0.23) return -1;
+    // a soft hump, not a circle: no steep walls, so every tongue is pushed on, the middle most (it still covers all the circle did)
+    const x = (g.lat[k] * (0.7 + 0.9 * s.bend)) / Math.max(1, R), dome = R * Math.max(0, 1 - 0.5 * x * x);
+    // the tongues' lumps carry on into the front (never shrinking it, so it still covers everything by the end)
+    const r = pyxRise(g, k, u, s);
+    return r.top + dome * (1 + 0.45 * Math.max(0, r.n) * (s.riseVariance ?? 1)) - g.depth[k];
+}
 /** the reveal at u, one RGBA pixel per cell (`out`: cols x rows x 4): alpha 255 where what's under the effect shows (the dome's middle
  *  has passed), 0 where the old content stays; `invert` flips it (a mask that keeps the old content) */
-export function pyxReveal(g: PyxGrid, u: number, s: Pick<PyxSettings, "spread">, out: Uint8ClampedArray, invert = false) {
+export function pyxReveal(g: PyxGrid, u: number, s: RiseS, out: Uint8ClampedArray, invert = false) {
     const { R, soft } = pyxDome(g, u, s), all = u >= REVEAL_DONE, none = u < 0.23;
     for (let k = 0; k < g.n; k++) {
-        const on = g.inside[k] && (all || (!none && clamp((R - g.d[k] - soft * 0.5) / (soft * 0.8)) > g.bay2[k]));
+        const on = g.inside[k] && (all || (!none && clamp((pyxInto(g, k, u, s, R) - soft * 0.5) / (soft * 0.8)) > g.bay2[k]));
         out[k * 4 + 3] = on !== invert ? 255 : 0;
     }
 }
@@ -275,7 +298,7 @@ export function drawPyx(ctx: CanvasRenderingContext2D, g: PyxGrid, u: number, ms
     }
 
     // ---- band, dome, reveal, tingle: one pass over the cells ----
-    const bandT = seg(u, 0.03, 0.27), bandH = (0.32 + 0.3 * s.pull) * g.depthMax * smooth(bandT) * (1 - smooth(seg(u, 0.26, 0.34)));
+    const bandFade = 1 - smooth(seg(u, 0.26, 0.34)), bandOn = u > 0.03 && bandFade > 0;
     const { R, soft } = pyxDome(g, u, s);
     const clear = smooth(seg(u, HOLD_AT, 0.55)), clearR = clear * g.maxD * 1.15;
     const tAmp = smooth(seg(u, 0.42, 0.54)) * s.tingle * 1.5, tail = seg(u, 0.5, 0.985);
@@ -286,34 +309,29 @@ export function drawPyx(ctx: CanvasRenderingContext2D, g: PyxGrid, u: number, ms
     if (mctx && o.mask) { if (o.mask.width !== g.cols || o.mask.height !== g.rows) { o.mask.width = g.cols; o.mask.height = g.rows; } mimg = mctx.createImageData(g.cols, g.rows); pyxReveal(g, u, s, mimg.data); }
     for (let k = 0; k < g.n; k++) {
         if (!g.inside[k]) continue;
-        const x = T.x + (k % g.cols) * cell, y = T.y + Math.floor(k / g.cols) * cell, into = R - g.d[k];
+        const x = T.x + (k % g.cols) * cell, y = T.y + Math.floor(k / g.cols) * cell;
+        const rise = bandOn || u >= 0.23 ? pyxRise(g, k, u, s) : null, into = rise && u >= 0.23 ? pyxInto(g, k, u, s, R) : -1;
         let v = 0, ci = 0, sparkle = false;
-        if (bandH > 0.5) {   // the build-up along the button's edge: uneven tongues of dots, a bright crest, embers ahead
-            // how high it reaches, column by column: lumpy value noise along the edge (two layers sliding opposite ways) plus a
-            // wobble, so some parts surge and others lag; never one flat line
-            const along = (sd.nx ? Math.floor(k / g.cols) : k % g.cols) * cell, t = ms / 1000, L = sd.nx ? T.h : T.w;
-            const vn = (x: number, seed: number) => { const i0 = Math.floor(x), fr = x - i0, e = fr * fr * (3 - 2 * fr); return hash(i0, 0, seed) * (1 - e) + hash(i0 + 1, 0, seed) * e; };
-            const w = Math.max(16, L / 9);
-            const n = 0.6 * vn(along / w + t * 0.8, 51) + 0.4 * vn(along / (w * 0.4) - t * 1.7, 53) + 0.08 * Math.sin(along / (w * 0.3) + t * 7);
-            const rv = s.riseVariance ?? 1, reach = Math.max(0.06, 0.825 + (n - 0.5) * 1.05 * rv);   // rv 0: all one height
-            const top = Math.max(1, bandH * reach * (1 - 0.22 * (g.lat[k] / g.maxLat) ** 2)), f = g.depth[k] / top;
+        if (rise && bandOn) {   // the build-up along the button's edge: uneven tongues of dots, a bright crest, embers ahead
+            const n = rise.n, top = rise.top * bandFade, f = g.depth[k] / top, absorbed = into > 0 ? clamp(1 - into / (0.5 * soft)) : 1;
             if (f < 1.12) {
                 // dense at the edge, thinning upward, then a bright crest at the top of each tongue (it reads even when sparse)
                 v = 0.55 * Math.max(0, 1 - f) ** 0.9 + 0.55 * Math.exp(-(((f - 0.86) / 0.17) ** 2));
                 v *= 0.7 + 0.6 * hash(k, Math.floor(ms / 90), 23);   // grain: not every dot the same strength
                 if (s.glitch && hash(k, flick, 5) < 0.12 * s.glitch) v *= 0.3;
+                v *= absorbed;   // where the dome has passed, the tongue is now its front
                 ci = ring(clamp((1.1 - f) / 0.8)) + 0.3 * n + g.rnd[k] * 0.05;   // the tallest tongues shift hue
             } else if (f < 2 && hash(k, Math.floor(ms / 70), 37) < 0.06 * (2 - f)) {   // embers: loose dots flicking up ahead of it
                 v = 0.6; ci = ring(0.05 + 0.2 * g.rnd[k]) + 0.3 * n;
             }
         }
-        if (R > 0 && into > 0) {   // the dome: filled rings, warm at the front; it clears from the button's side out, edges last
-            const f = g.d[k] / R, front = 0.88 * Math.exp(-((into / soft - 0.45) ** 2) * 2), body = (0.4 + 0.25 * s.spread) * (0.45 + 0.55 * f);
+        if (rise && into > 0) {   // the dome: grows out of the tongues; filled rings, warm at the front; clears from the button's side out
+            const f = clamp(g.depth[k] / (g.depth[k] + into)), front = 0.88 * Math.exp(-((into / soft - 0.45) ** 2) * 2), body = (0.4 + 0.25 * s.spread) * (0.45 + 0.55 * f);
             let dv = Math.max(front, body);
             const keep = Math.min(1, Math.exp(-g.e[k] / (8 * cell)) * (1 + Math.exp(-g.corner[k] / (12 * cell))));
             if (clear > 0) dv *= Math.max(clamp((g.d[k] - clearR) / soft), keep * (1 - clear * 0.5));
             if (s.glitch) dv += (hash(k, flick, 7) - 0.5) * 0.25 * s.glitch * Math.max(env2, u >= HOLD_AT && clear === 0 ? 0.6 : 0);
-            if (dv > v) { v = dv; ci = ring(clamp(1 - f)) + g.rnd[k] * 0.05; }
+            if (dv > v) { v = dv; ci = ring(clamp(1 - f)) + 0.3 * rise.n + g.rnd[k] * 0.05; }   // the tongues' hues carry on
         }
         if (tAmp > 0) {   // the edges and corners sparkle, plus a dotted outline
             const edge = Math.exp(-g.e[k] / (3 * cell)) * (0.7 + 1.4 * Math.exp(-g.corner[k] / (14 * cell)));
