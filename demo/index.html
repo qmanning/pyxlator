@@ -55,9 +55,15 @@
 
   aside { border-left: 1px solid var(--line); background: var(--panel); padding: 22px 20px; display: flex; flex-direction: column; gap: 14px; overflow-y: auto; max-height: 100vh; position: sticky; top: 0; }
   aside h2 { margin: 0 0 4px; font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
-  label.s { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; font-size: 13px; }
-  label.s output { color: var(--muted); font-variant-numeric: tabular-nums; }
-  label.s input { grid-column: 1 / -1; width: 100%; accent-color: var(--yellow); }
+  #sliders { display: flex; flex-direction: column; gap: 22px; }
+  .s { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 4px 8px; font-size: 13px; }
+  .s input[type="range"] { grid-column: 1 / -1; width: 100%; margin: 0; accent-color: var(--yellow); }
+  /* the value: reads as plain text, click it to type a number */
+  .s .val { display: flex; align-items: baseline; gap: 2px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .s .num { all: unset; width: 5ch; text-align: right; padding: 1px 4px; border-radius: 6px; border: 1px solid transparent; color: var(--text); cursor: text; font: inherit; }
+  .s .num:hover { border-color: var(--line); }
+  .s .num:focus { border-color: var(--yellow); background: var(--bg); }
+  .s .num::-webkit-inner-spin-button, .s .num::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
   .swatches { display: flex; gap: 8px; }
   .swatches input { width: 44px; height: 32px; padding: 0; border: 1px solid var(--line); border-radius: 8px; background: none; cursor: pointer; }
   .check { display: flex; gap: 8px; align-items: center; font-size: 13px; }
@@ -146,8 +152,17 @@ const save = () => localStorage.setItem(KEY, JSON.stringify(S));
 /* ---- controls ---- */
 function renderControls() {
   $("sliders").innerHTML = SLIDERS.map(([k, name, min, max, step, unit = ""]) =>
-    `<label class="s">${name}<output id="o-${k}">${S[k]}${unit}</output><input type="range" id="i-${k}" min="${min}" max="${max}" step="${step}" value="${S[k]}"></label>`).join("");
-  SLIDERS.forEach(([k, , , , , unit = ""]) => $(`i-${k}`).addEventListener("input", (e) => { S[k] = +e.target.value; $(`o-${k}`).textContent = S[k] + unit; save(); }));
+    `<div class="s"><label for="i-${k}">${name}</label>`
+    + `<span class="val"><input class="num" type="number" id="n-${k}" min="${min}" max="${max}" step="${step}" value="${S[k]}" aria-label="${name} value">${unit}</span>`
+    + `<input type="range" id="i-${k}" min="${min}" max="${max}" step="${step}" value="${S[k]}"></div>`).join("");
+  SLIDERS.forEach(([k, , min, max]) => {
+    const range = $(`i-${k}`), num = $(`n-${k}`);
+    range.addEventListener("input", () => { S[k] = +range.value; num.value = S[k]; save(); });
+    // typing: the slider follows each valid number; leaving the field (or Enter) clamps it to the range
+    num.addEventListener("input", () => { const v = parseFloat(num.value); if (Number.isFinite(v) && v >= min && v <= max) { S[k] = v; range.value = v; save(); } });
+    num.addEventListener("change", () => { let v = parseFloat(num.value); if (!Number.isFinite(v)) v = S[k]; v = Math.min(max, Math.max(min, v)); S[k] = v; num.value = v; range.value = v; save(); });
+    num.addEventListener("keydown", (e) => { if (e.key === "Enter") num.blur(); if (e.key === "Escape") { num.value = S[k]; num.blur(); } });
+  });
   $("swatches").innerHTML = S.colors.map((c, i) => `<input type="color" value="${c.toLowerCase()}" data-i="${i}" aria-label="Color ${i + 1}">`).join("");
   $("swatches").querySelectorAll("input").forEach((el) => el.addEventListener("input", (e) => { S.colors[+e.target.dataset.i] = e.target.value.toUpperCase(); save(); }));
   $("relight").checked = S.relight; $("hold").checked = S.hold; $("reduced").checked = S.reduced;
