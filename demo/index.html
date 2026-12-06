@@ -19,9 +19,15 @@
   header h1 .k-l { font-weight: inherit; margin: 0 -.1em; }
   header h1 span { color: var(--yellow); font-family: Doto, monospace; font-weight: 550; font-size: 34px; letter-spacing: .02em; line-height: 1; }
   header a { color: var(--muted); font-size: 13px; }
-  .tabs { display: flex; gap: 4px; padding: 4px; border: 1px solid var(--line); border-radius: 999px; }
-  .tabs button { all: unset; cursor: pointer; padding: 7px 16px; border-radius: 999px; color: var(--muted); font-weight: 500; white-space: nowrap; }
-  .tabs button[aria-selected="true"] { background: var(--text); color: var(--bg); }
+  .tabs { position: relative; display: flex; gap: 4px; padding: 4px; border: 1px solid var(--line); border-radius: 999px; }
+  .tabs button { all: unset; position: relative; z-index: 1; cursor: pointer; padding: 7px 16px; border-radius: 999px; color: var(--muted); font-weight: 500; white-space: nowrap; transition: color .25s ease; }
+  .tabs button[aria-selected="true"] { color: var(--bg); }
+  .tabs button:focus-visible { outline: 2px solid var(--yellow); outline-offset: 2px; }
+  /* the selected pill slides between choices with a little spring */
+  .tabs .thumb { position: absolute; top: 4px; bottom: 4px; left: 0; width: 0; border-radius: 999px; background: var(--text); pointer-events: none;
+    transition: transform .5s cubic-bezier(.3, 1.45, .55, 1), width .5s cubic-bezier(.3, 1.45, .55, 1); }
+  .tabs .thumb.still { transition: none; }
+  @media (prefers-reduced-motion: reduce) { .tabs .thumb { transition-duration: .01s; } .tabs button { transition: none; } }
   .stage { width: 100%; max-width: 720px; min-height: 460px; display: grid; place-items: center; }
   .scene[hidden] { display: none !important; }
 
@@ -141,13 +147,50 @@
 </aside>
 
 <script type="module">
+/* ---- motion: the pickers' sliding pill, and old out, new in (items arrive one after another) ---- */
+const calm = matchMedia("(prefers-reduced-motion: reduce)");
+function placeThumb(list, still = false) {
+    let th = list.querySelector(".thumb");
+    if (!th) { th = document.createElement("span"); th.className = "thumb"; th.setAttribute("aria-hidden", "true"); list.prepend(th); still = true; }
+    const b = list.querySelector('[aria-selected="true"]'); if (!b) return;
+    th.classList.toggle("still", still);
+    th.style.width = b.offsetWidth + "px"; th.style.transform = `translateX(${b.offsetLeft}px)`;
+    if (still) requestAnimationFrame(() => th.classList.remove("still"));
+}
+document.querySelectorAll(".tabs").forEach((list) => {
+    placeThumb(list, true);
+    new MutationObserver(() => placeThumb(list)).observe(list, { attributes: true, subtree: true, attributeFilter: ["aria-selected"] });
+});
+addEventListener("resize", () => document.querySelectorAll(".tabs").forEach((l) => placeThumb(l, true)));
+document.fonts?.ready.then(() => document.querySelectorAll(".tabs").forEach((l) => placeThumb(l, true)));
+let swapping = false;
+/** hides `from` (a quick fade down) then shows `to`, its `items` rising in one after another. Resolves when it has settled */
+async function swapIn(from, to, items) {
+    swapping = true;
+    if (from && !from.hidden && from !== to) {
+        await from.animate([{ opacity: 1, transform: "none" }, { opacity: 0, transform: "translateY(-4px)" }], { duration: calm.matches ? 80 : 140, easing: "ease-in" }).finished;
+        from.hidden = true;
+    }
+    to.hidden = false;
+    const list = items && items.length ? items : [to], gap = calm.matches ? 0 : Math.min(28, 260 / list.length);
+    const runs = list.map((el, i) => el.animate(
+        calm.matches ? [{ opacity: 0 }, { opacity: 1 }]
+            : [{ opacity: 0, transform: "translateY(10px) scale(.98)", filter: "blur(3px)" }, { opacity: 1, transform: "none", filter: "blur(0)" }],
+        { duration: calm.matches ? 120 : 420, delay: i * gap, easing: "cubic-bezier(.2, 1.25, .4, 1)", fill: "backwards" }).finished);
+    await Promise.all(runs);
+    swapping = false;
+}
 // Settings | Colors: one pane at a time (arrow keys move between the two)
 {
     const tabs = [...document.querySelectorAll(".seg [role=tab]")];
-    const pick = (t) => tabs.forEach((b) => {
-        const on = b === t; b.setAttribute("aria-selected", String(on)); b.tabIndex = on ? 0 : -1;
-        document.getElementById(b.getAttribute("aria-controls")).hidden = !on;
-    });
+    const pane = (b) => document.getElementById(b.getAttribute("aria-controls"));
+    const pick = (t) => {
+        const cur = tabs.find((b) => b.getAttribute("aria-selected") === "true");
+        if (cur === t || swapping) return;
+        tabs.forEach((b) => { const on = b === t; b.setAttribute("aria-selected", String(on)); b.tabIndex = on ? 0 : -1; });
+        const to = pane(t), items = [...to.querySelectorAll(".s, .swatches input, .check")];
+        swapIn(pane(cur), to, items);
+    };
     tabs.forEach((b, i) => {
         b.addEventListener("click", () => pick(b));
         b.addEventListener("keydown", (e) => { if (e.key === "ArrowRight" || e.key === "ArrowLeft") { const n = tabs[(i + 1) % 2]; pick(n); n.focus(); e.preventDefault(); } });
@@ -234,15 +277,19 @@ $("rowBtn").onclick = playRow;
 
 /* ---- tabs ---- */
 const note = (t) => ($("note").textContent = t);
-function setScene(k) {
+function setScene(k, first = false) {
+  const from = ["inside", "outside", "row"].map($).find((el) => !el.hidden);
+  if (!first && (swapping || S.scene === k)) return;
   S.scene = k; save();
   document.querySelectorAll(".tabs button[data-scene]").forEach((b) => b.setAttribute("aria-selected", b.dataset.scene === k));
-  for (const id of ["inside", "outside", "row"]) $(id).hidden = id !== k;
   cardReset(); note("Press the button");
+  if (first) { for (const id of ["inside", "outside", "row"]) $(id).hidden = id !== k; return; }
+  const to = $(k);
+  swapIn(from, to, [...to.children]);
 }
 document.querySelectorAll(".tabs button[data-scene]").forEach((b) => (b.onclick = () => !busy && setScene(b.dataset.scene)));
 
-renderControls(); setScene(S.scene);
+renderControls(); setScene(S.scene, true);
 window.__pyx = { S, playCard, playPage, playRow };
 </script>
 </body>
