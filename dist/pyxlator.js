@@ -314,7 +314,7 @@ function drawPyx(ctx, g, u, ms, s, colors, o = {}) {
     v *= s.intensity;
     if (v < 0.14 || v <= g.bay[k] * 0.55) continue;
     const jit = s.sizeJitter ? 1 + (hash(k, 0, 41) * 2 - 1) * s.sizeJitter : 1;
-    dot(paths[bandAt(ci, g.bay2[k], nB)], x, y, cell, Math.min(1, v * jit));
+    dot(paths[bandAt(ci, g.bay2[k], nB)], x, y, cell, Math.min(1, v) * jit);
   }
   if (mctx && mimg && o.mask) {
     mctx.putImageData(mimg, 0, 0);

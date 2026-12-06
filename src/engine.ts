@@ -319,8 +319,10 @@ export function drawPyx(ctx: CanvasRenderingContext2D, g: PyxGrid, u: number, ms
         }
         v *= s.intensity;
         if (v < 0.14 || v <= g.bay[k] * 0.55) continue;
-        const jit = s.sizeJitter ? 1 + (hash(k, 0, 41) * 2 - 1) * s.sizeJitter : 1;   // each dot its own size, the same every frame
-        dot(paths[bandAt(ci, g.bay2[k], nB)], x, y, cell, Math.min(1, v * jit));
+        // each dot its own size, the same every frame. Applied after the cap, so dots that are already full size (the edge
+        // tingle, the dome's front) vary too instead of all clamping to one size
+        const jit = s.sizeJitter ? 1 + (hash(k, 0, 41) * 2 - 1) * s.sizeJitter : 1;
+        dot(paths[bandAt(ci, g.bay2[k], nB)], x, y, cell, Math.min(1, v) * jit);
     }
     // the reveal: what's under the effect shows where the dome has passed (the picture of the old content is cut away there)
     if (mctx && mimg && o.mask) {

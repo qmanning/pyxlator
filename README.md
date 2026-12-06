@@ -110,7 +110,7 @@ Set your state in `swap`. React draws the new content while the old copy is stil
 | `tingle` | 1 | 0 to 1 | The edge sparkle at the end |
 | `echoX` | 0 | -24 to 24 | Pushes each echo further sideways, in CSS px (+ is right), on top of trailing toward the button |
 | `echoY` | 0 | -24 to 24 | Pushes each echo further up or down, in CSS px (+ is down) |
-| `sizeJitter` | 0 | 0 to 1 | How much the dots' sizes vary. 0: all alike. Each dot keeps its own size |
+| `sizeJitter` | 0 | 0 to 1 | How much the dots' sizes vary, edge tingle included. 0: all alike. Each dot keeps its own size |
 | `resize` | `true` | true, false | When the new content is a different size, the element springs to it (the dots follow) |
 
 The demo's **Copy settings** gives JSON you can pass straight to `pyxlate()`.
