@@ -12,7 +12,7 @@ import {
 } from "./engine";
 
 /** the defaults: the settings IcedCoffee's export uses */
-export const PYX_DEFAULTS: PyxSettings = { ...PYX_ICEDCOFFEE, sizeJitter: 0, echoX: 0, echoY: 0 };
+export const PYX_DEFAULTS: PyxSettings = { ...PYX_ICEDCOFFEE, sizeJitter: 0, echoX: 0, echoY: 0, riseVariance: 1 };
 /** the default colors: hot pink, orange, sky blue, violet */
 export const PYX_COLORS = ["#FF3366", "#FF9933", "#33CCFF", "#9966FF"];
 

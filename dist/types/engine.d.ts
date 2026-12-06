@@ -13,6 +13,7 @@ export interface PyxSettings {
     /** css px: each echo is pushed this much further sideways (+ right) and down (+ down), on top of trailing toward the button.
      *  Default 0, 0 */ echoX?: number;
     echoY?: number;
+    /** 0..2: how uneven the build-up's tongues are. 0: one even line, 1: the default, 2: wild */ riseVariance?: number;
 }
 /** IcedCoffee's export (Q, Dec 5: the lab's "button outside target", the Composer's toolbar above the page) */
 export declare const PYX_ICEDCOFFEE: PyxSettings;

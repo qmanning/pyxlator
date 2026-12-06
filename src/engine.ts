@@ -26,6 +26,7 @@ export interface PyxSettings {
     /** 0..1: how much each dot's size varies from the others (each dot keeps its own size). Default 0: all alike */ sizeJitter?: number;
     /** css px: each echo is pushed this much further sideways (+ right) and down (+ down), on top of trailing toward the button.
      *  Default 0, 0 */ echoX?: number; echoY?: number;
+    /** 0..2: how uneven the build-up's tongues are. 0: one even line, 1: the default, 2: wild */ riseVariance?: number;
 }
 /** IcedCoffee's export (Q, Dec 5: the lab's "button outside target", the Composer's toolbar above the page) */
 export const PYX_ICEDCOFFEE: PyxSettings = { durationMs: 1850, pull: 1, bend: 0.6, cellPx: 6, intensity: 1.5, spread: 0.5, aberrationPx: 10.5, glitch: 0.65, tingle: 1 };
@@ -294,7 +295,8 @@ export function drawPyx(ctx: CanvasRenderingContext2D, g: PyxGrid, u: number, ms
             const vn = (x: number, seed: number) => { const i0 = Math.floor(x), fr = x - i0, e = fr * fr * (3 - 2 * fr); return hash(i0, 0, seed) * (1 - e) + hash(i0 + 1, 0, seed) * e; };
             const w = Math.max(16, L / 9);
             const n = 0.6 * vn(along / w + t * 0.8, 51) + 0.4 * vn(along / (w * 0.4) - t * 1.7, 53) + 0.08 * Math.sin(along / (w * 0.3) + t * 7);
-            const top = Math.max(1, bandH * (0.3 + 1.05 * n) * (1 - 0.22 * (g.lat[k] / g.maxLat) ** 2)), f = g.depth[k] / top;
+            const rv = s.riseVariance ?? 1, reach = Math.max(0.06, 0.825 + (n - 0.5) * 1.05 * rv);   // rv 0: all one height
+            const top = Math.max(1, bandH * reach * (1 - 0.22 * (g.lat[k] / g.maxLat) ** 2)), f = g.depth[k] / top;
             if (f < 1.12) {
                 // dense at the edge, thinning upward, then a bright crest at the top of each tongue (it reads even when sparse)
                 v = 0.55 * Math.max(0, 1 - f) ** 0.9 + 0.55 * Math.exp(-(((f - 0.86) / 0.17) ** 2));

@@ -108,6 +108,7 @@ Set your state in `swap`. React draws the new content while the old copy is stil
 | `aberrationPx` | 10.5 | 0 to 16 | Spacing of the rainbow echoes, in CSS px |
 | `glitch` | 0.65 | 0 to 1 | Jitter and flicker |
 | `tingle` | 1 | 0 to 1 | The edge sparkle at the end |
+| `riseVariance` | 1 | 0 to 2 | How uneven the build-up's tongues are. 0: one even line, 2: wild |
 | `echoX` | 0 | -24 to 24 | Pushes each echo further sideways, in CSS px (+ is right), on top of trailing toward the button |
 | `echoY` | 0 | -24 to 24 | Pushes each echo further up or down, in CSS px (+ is down) |
 | `sizeJitter` | 0 | 0 to 1 | How much the dots' sizes vary, edge tingle included. 0: all alike. Each dot keeps its own size |

@@ -283,7 +283,8 @@ function drawPyx(ctx, g, u, ms, s, colors, o = {}) {
       };
       const w = Math.max(16, L / 9);
       const n = 0.6 * vn(along / w + t * 0.8, 51) + 0.4 * vn(along / (w * 0.4) - t * 1.7, 53) + 0.08 * Math.sin(along / (w * 0.3) + t * 7);
-      const top = Math.max(1, bandH * (0.3 + 1.05 * n) * (1 - 0.22 * (g.lat[k] / g.maxLat) ** 2)), f = g.depth[k] / top;
+      const rv = s.riseVariance ?? 1, reach = Math.max(0.06, 0.825 + (n - 0.5) * 1.05 * rv);
+      const top = Math.max(1, bandH * reach * (1 - 0.22 * (g.lat[k] / g.maxLat) ** 2)), f = g.depth[k] / top;
       if (f < 1.12) {
         v = 0.55 * Math.max(0, 1 - f) ** 0.9 + 0.55 * Math.exp(-(((f - 0.86) / 0.17) ** 2));
         v *= 0.7 + 0.6 * hash(k, Math.floor(ms / 90), 23);
@@ -353,7 +354,7 @@ function drawPyxCalm(ctx, T, p, accent) {
 }
 
 // src/pyxlate.ts
-var PYX_DEFAULTS = { ...PYX_ICEDCOFFEE, sizeJitter: 0, echoX: 0, echoY: 0 };
+var PYX_DEFAULTS = { ...PYX_ICEDCOFFEE, sizeJitter: 0, echoX: 0, echoY: 0, riseVariance: 1 };
 var PYX_COLORS = ["#FF3366", "#FF9933", "#33CCFF", "#9966FF"];
 var STYLE_ID = "pyxlator-style";
 var BTN = "pyx-btn";
