@@ -365,6 +365,27 @@ export function drawPyx(ctx: CanvasRenderingContext2D, g: PyxGrid, u: number, ms
     colors.forEach((c, i) => { ctx.fillStyle = c; ctx.fill(paths[i]); });
 }
 
+/** a standing glow of dots around `at` (the button's center, in the grid's units), for a hover that hasn't pressed anything yet.
+ *  `amount` 0..1: at 0 nothing; as it rises the dots spread out from the button and fill in (more of them, bigger), warm by the
+ *  button and cool further out. They shimmer with `ms`, so a held hover stays alive */
+export function drawPyxGlow(ctx: CanvasRenderingContext2D, g: PyxGrid, amount: number, ms: number, s: PyxSettings, colors: string[], at: { x: number; y: number }) {
+    if (amount <= 0.005) return;
+    const cell = g.cell, T = g.T, nB = Math.max(1, colors.length), paths = Array.from({ length: nB }, () => new Path2D());
+    const L = (0.08 + 0.5 * amount) * Math.max(T.w, T.h), step = Math.floor(ms / 110), flick = Math.floor(ms / 50);
+    for (let k = 0; k < g.n; k++) {
+        if (!g.inside[k]) continue;
+        const i = k % g.cols, j = Math.floor(k / g.cols), x = T.x + i * cell, y = T.y + j * cell;
+        const d = Math.hypot(x + cell / 2 - at.x, y + cell / 2 - at.y), f = d / L;
+        let v = amount * Math.exp(-(f ** 1.6)) * (0.8 + 0.4 * hash(k, step, 61));
+        if (s.glitch && hash(k, flick, 63) < 0.08 * s.glitch) v *= 0.3;
+        v *= s.intensity;
+        if (v < 0.14 || v <= g.bay[k] * 0.9) continue;   // the ordered dither: more dots as it rises, so it fills in near the button
+        const jit = s.sizeJitter ? 1 + (hash(k, 0, 41) * 2 - 1) * s.sizeJitter : 1;
+        dot(paths[bandAt(clamp(f * 0.6) * 0.85 + g.rnd[k] * 0.05, g.bay2[k], nB)], x, y, cell, Math.min(1, v) * jit);
+    }
+    colors.forEach((c, i) => { ctx.fillStyle = c; ctx.fill(paths[i]); });
+}
+
 /** reduced motion: nothing moves. A soft accent edge comes and goes over `T` while it runs (`p` 0..1) */
 export function drawPyxCalm(ctx: CanvasRenderingContext2D, T: PyxRect, p: number, accent: string) {
     const a = Math.sin(Math.PI * clamp(p));

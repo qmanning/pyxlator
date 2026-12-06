@@ -7,7 +7,7 @@
 //   - a class and three custom properties on the button (its fill turns to dots of its own color), taken off at the end
 //   - position: relative on the element, only if it was static, put back at the end
 import {
-    PYX_ICEDCOFFEE, HOLD_AT, REVEAL_DONE, pyxU, pyxButton, pyxSide, pyxGrid, pyxReveal, drawPyx, drawPyxCalm, parseColor, relight, seg,
+    PYX_ICEDCOFFEE, HOLD_AT, REVEAL_DONE, pyxU, pyxButton, pyxSide, pyxGrid, pyxReveal, drawPyx, drawPyxCalm, drawPyxGlow, parseColor, relight, seg,
     type PyxSettings, type PyxSide, type PyxGrid,
 } from "./engine";
 
@@ -52,6 +52,9 @@ export interface PyxRun extends PromiseLike<void> {
 }
 export interface Pyxlator {
     play(o?: PyxPlay): PyxRun;
+    /** a standing glow of dots around the button, 0..1, for a hover before the press (say, how close the pointer is to the
+     *  button). It eases to each new value; 0 fades it out and removes it. A play() takes over from it. Nothing with reduced motion */
+    glow(amount: number): void;
     /** change settings between runs */
     set(o: PyxlateOptions): void;
     /** stop any run and forget the element */
@@ -93,9 +96,49 @@ const follow = (root: Element, path: number[]): HTMLElement | null => path.reduc
 export function pyxlate(target: HTMLElement, options: PyxlateOptions = {}): Pyxlator {
     let opts = { ...options };
     let current: PyxRun | null = null;
+    let glowStop: (() => void) | null = null, glowTo = 0;
+
+    function glow(amount: number) {
+        glowTo = Math.max(0, Math.min(1, amount));
+        if (glowStop || glowTo === 0 || current) return;
+        if (opts.reducedMotion ?? matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+        const s: PyxSettings = { ...PYX_DEFAULTS, ...pick(opts) }, cs = getComputedStyle(target), bg = solidBackground(target);
+        const colors = (opts.colors?.length ? opts.colors : PYX_COLORS).map((c) => parseColor(c) || "#FF9933").map((c) => (opts.relight === false ? c : relight(c, parseColor(bg) || "#FFFFFF")));
+        const radius = opts.radius ?? (parseFloat(cs.borderTopLeftRadius) || 0);
+        const canvas = document.createElement("canvas"), ctx = canvas.getContext("2d");
+        canvas.setAttribute("aria-hidden", "true");
+        Object.assign(canvas.style, { position: "fixed", inset: "0", width: "100vw", height: "100vh", pointerEvents: "none", zIndex: "2147483646" });
+        document.body.append(canvas);
+        let g: PyxGrid | null = null, gw = -1, gh = -1, shown = 0, last = performance.now(), raf = 0;
+        const t0 = last;
+        const stop = () => { cancelAnimationFrame(raf); canvas.remove(); glowStop = null; };
+        glowStop = stop;
+        const frame = (now: number) => {
+            if (!ctx) return stop();
+            // eases toward the latest value (quick to rise, a little slower to fall), never a jump
+            const dt = Math.min(64, now - last); last = now;
+            shown += (glowTo - shown) * (1 - Math.exp(-dt / (glowTo > shown ? 70 : 160)));
+            if (glowTo === 0 && shown < 0.01) return stop();
+            const dpr = window.devicePixelRatio || 1, r = target.getBoundingClientRect();
+            if (canvas.width !== Math.round(innerWidth * dpr) || canvas.height !== Math.round(innerHeight * dpr)) { canvas.width = Math.round(innerWidth * dpr); canvas.height = Math.round(innerHeight * dpr); }
+            const b = opts.button?.getBoundingClientRect();
+            const at = b ? { x: b.left + b.width / 2 - r.left, y: b.top + b.height / 2 - r.top } : { x: r.width / 2, y: 0 };
+            if (!g || Math.abs(r.width - gw) > 0.5 || Math.abs(r.height - gh) > 0.5) {
+                gw = r.width; gh = r.height;
+                const T = { x: 0, y: 0, w: r.width, h: r.height };
+                g = pyxGrid(T, pyxSide(T, at, opts.side), s, radius);
+            }
+            ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, canvas.width, canvas.height);
+            ctx.setTransform(dpr, 0, 0, dpr, r.left * dpr, r.top * dpr);
+            drawPyxGlow(ctx, g, shown, now - t0, s, colors, at);
+            raf = requestAnimationFrame(frame);
+        };
+        raf = requestAnimationFrame(frame);
+    }
 
     function play(p: PyxPlay = {}): PyxRun {
         current?.cancel();
+        glowStop?.(); glowTo = 0;   // the run takes over from a hover glow
         injectStyle();
         const s: PyxSettings = { ...PYX_DEFAULTS, ...pick(opts) };
         const reduced = opts.reducedMotion ?? matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -287,8 +330,9 @@ export function pyxlate(target: HTMLElement, options: PyxlateOptions = {}): Pyxl
 
     return {
         play,
+        glow,
         set(o) { opts = { ...opts, ...o }; },
-        destroy() { current?.cancel(); current = null; },
+        destroy() { current?.cancel(); current = null; glowStop?.(); },
     };
 }
 

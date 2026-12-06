@@ -124,6 +124,13 @@ export declare function drawPyx(ctx: CanvasRenderingContext2D, g: PyxGrid, u: nu
     paper?: string;
     mask?: HTMLCanvasElement;
 }): void;
+/** a standing glow of dots around `at` (the button's center, in the grid's units), for a hover that hasn't pressed anything yet.
+ *  `amount` 0..1: at 0 nothing; as it rises the dots spread out from the button and fill in (more of them, bigger), warm by the
+ *  button and cool further out. They shimmer with `ms`, so a held hover stays alive */
+export declare function drawPyxGlow(ctx: CanvasRenderingContext2D, g: PyxGrid, amount: number, ms: number, s: PyxSettings, colors: string[], at: {
+    x: number;
+    y: number;
+}): void;
 /** reduced motion: nothing moves. A soft accent edge comes and goes over `T` while it runs (`p` 0..1) */
 export declare function drawPyxCalm(ctx: CanvasRenderingContext2D, T: PyxRect, p: number, accent: string): void;
 export {};

@@ -354,6 +354,26 @@ function drawPyx(ctx, g, u, ms, s, colors, o = {}) {
     ctx.fill(paths[i]);
   });
 }
+function drawPyxGlow(ctx, g, amount, ms, s, colors, at) {
+  if (amount <= 5e-3) return;
+  const cell = g.cell, T = g.T, nB = Math.max(1, colors.length), paths = Array.from({ length: nB }, () => new Path2D());
+  const L = (0.08 + 0.5 * amount) * Math.max(T.w, T.h), step = Math.floor(ms / 110), flick = Math.floor(ms / 50);
+  for (let k = 0; k < g.n; k++) {
+    if (!g.inside[k]) continue;
+    const i = k % g.cols, j = Math.floor(k / g.cols), x = T.x + i * cell, y = T.y + j * cell;
+    const d = Math.hypot(x + cell / 2 - at.x, y + cell / 2 - at.y), f = d / L;
+    let v = amount * Math.exp(-(f ** 1.6)) * (0.8 + 0.4 * hash(k, step, 61));
+    if (s.glitch && hash(k, flick, 63) < 0.08 * s.glitch) v *= 0.3;
+    v *= s.intensity;
+    if (v < 0.14 || v <= g.bay[k] * 0.9) continue;
+    const jit = s.sizeJitter ? 1 + (hash(k, 0, 41) * 2 - 1) * s.sizeJitter : 1;
+    dot(paths[bandAt(clamp(f * 0.6) * 0.85 + g.rnd[k] * 0.05, g.bay2[k], nB)], x, y, cell, Math.min(1, v) * jit);
+  }
+  colors.forEach((c, i) => {
+    ctx.fillStyle = c;
+    ctx.fill(paths[i]);
+  });
+}
 function drawPyxCalm(ctx, T, p, accent) {
   const a = Math.sin(Math.PI * clamp(p));
   if (a <= 0.01) return;
@@ -419,8 +439,57 @@ var follow = (root, path) => path.reduce((e, i) => e?.children[i] ?? null, root)
 function pyxlate(target, options = {}) {
   let opts = { ...options };
   let current = null;
+  let glowStop = null, glowTo = 0;
+  function glow(amount) {
+    glowTo = Math.max(0, Math.min(1, amount));
+    if (glowStop || glowTo === 0 || current) return;
+    if (opts.reducedMotion ?? matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const s = { ...PYX_DEFAULTS, ...pick(opts) }, cs = getComputedStyle(target), bg = solidBackground(target);
+    const colors = (opts.colors?.length ? opts.colors : PYX_COLORS).map((c) => parseColor(c) || "#FF9933").map((c) => opts.relight === false ? c : relight(c, parseColor(bg) || "#FFFFFF"));
+    const radius = opts.radius ?? (parseFloat(cs.borderTopLeftRadius) || 0);
+    const canvas = document.createElement("canvas"), ctx = canvas.getContext("2d");
+    canvas.setAttribute("aria-hidden", "true");
+    Object.assign(canvas.style, { position: "fixed", inset: "0", width: "100vw", height: "100vh", pointerEvents: "none", zIndex: "2147483646" });
+    document.body.append(canvas);
+    let g = null, gw = -1, gh = -1, shown = 0, last = performance.now(), raf = 0;
+    const t0 = last;
+    const stop = () => {
+      cancelAnimationFrame(raf);
+      canvas.remove();
+      glowStop = null;
+    };
+    glowStop = stop;
+    const frame = (now) => {
+      if (!ctx) return stop();
+      const dt = Math.min(64, now - last);
+      last = now;
+      shown += (glowTo - shown) * (1 - Math.exp(-dt / (glowTo > shown ? 70 : 160)));
+      if (glowTo === 0 && shown < 0.01) return stop();
+      const dpr = window.devicePixelRatio || 1, r = target.getBoundingClientRect();
+      if (canvas.width !== Math.round(innerWidth * dpr) || canvas.height !== Math.round(innerHeight * dpr)) {
+        canvas.width = Math.round(innerWidth * dpr);
+        canvas.height = Math.round(innerHeight * dpr);
+      }
+      const b = opts.button?.getBoundingClientRect();
+      const at = b ? { x: b.left + b.width / 2 - r.left, y: b.top + b.height / 2 - r.top } : { x: r.width / 2, y: 0 };
+      if (!g || Math.abs(r.width - gw) > 0.5 || Math.abs(r.height - gh) > 0.5) {
+        gw = r.width;
+        gh = r.height;
+        const T = { x: 0, y: 0, w: r.width, h: r.height };
+        g = pyxGrid(T, pyxSide(T, at, opts.side), s, radius);
+      }
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.setTransform(dpr, 0, 0, dpr, r.left * dpr, r.top * dpr);
+      drawPyxGlow(ctx, g, shown, now - t0, s, colors, at);
+      raf = requestAnimationFrame(frame);
+    };
+    raf = requestAnimationFrame(frame);
+  }
   function play(p = {}) {
     current?.cancel();
+    glowStop?.();
+    glowTo = 0;
     injectStyle();
     const s = { ...PYX_DEFAULTS, ...pick(opts) };
     const reduced = opts.reducedMotion ?? matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -630,12 +699,14 @@ function pyxlate(target, options = {}) {
   }
   return {
     play,
+    glow,
     set(o) {
       opts = { ...opts, ...o };
     },
     destroy() {
       current?.cancel();
       current = null;
+      glowStop?.();
     }
   };
 }
@@ -674,6 +745,7 @@ export {
   contrast,
   drawPyx,
   drawPyxCalm,
+  drawPyxGlow,
   isNeutral,
   parseColor,
   pyxButton,

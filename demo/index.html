@@ -129,11 +129,12 @@
       </article>
     </section>
 
-    <section class="scene" id="row" hidden>
+    <section class="scene inside" id="row" hidden>
       <div class="row" id="rowEl">
         <div class="what"><b>Halcyon Transit design crit</b><small id="rowNote">Thursday, 2 pm · 6 going</small></div>
         <button class="btn" id="rowBtn">Join</button>
       </div>
+      <label class="switch"><input type="checkbox" role="switch" id="glowOn"><span class="track" aria-hidden="true"></span>Glow on hover</label>
     </section>
   </div>
 
@@ -221,7 +222,7 @@ const SLIDERS = [
   ["sizeJitter", "Size variance", 0, 1, 0.01],
   ["echoX", "Echo offset X", -24, 24, 0.5, "px"], ["echoY", "Echo offset Y", -24, 24, 0.5, "px"],
 ];
-const fresh = () => ({ ...PYX_DEFAULTS, colors: [...PYX_COLORS], relight: true, hold: false, reduced: false, hover: false, scene: "inside" });
+const fresh = () => ({ ...PYX_DEFAULTS, colors: [...PYX_COLORS], relight: true, hold: false, reduced: false, hover: false, glow: false, scene: "inside" });
 let S = { ...fresh(), ...(JSON.parse(localStorage.getItem(KEY) || "null") || {}) };
 const save = () => localStorage.setItem(KEY, JSON.stringify(S));
 
@@ -244,7 +245,7 @@ function renderControls() {
   $("relight").checked = S.relight; $("hold").checked = S.hold; $("reduced").checked = S.reduced;
 }
 for (const k of ["relight", "hold", "reduced"]) $(k).addEventListener("change", (e) => { S[k] = e.target.checked; save(); });
-$("reset").onclick = () => { S = { ...fresh(), scene: S.scene }; save(); renderControls(); $("hoverOn").checked = false; };
+$("reset").onclick = () => { S = { ...fresh(), scene: S.scene }; save(); renderControls(); $("hoverOn").checked = false; $("glowOn").checked = false; rowGlow?.glow(0); };
 $("copy").onclick = async () => {
   const out = Object.fromEntries(SLIDERS.map(([k]) => [k, S[k]])); out.colors = S.colors; out.relight = S.relight;
   await navigator.clipboard.writeText(JSON.stringify(out, null, 2)); $("copy").textContent = "Copied"; setTimeout(() => ($("copy").textContent = "Copy settings"), 1400);
@@ -296,6 +297,21 @@ async function playRow() {
   await run; busy = false; note(`Done. Press ${joined ? "Leave" : "Join"} to play it back`);
 }
 $("rowBtn").onclick = playRow;
+
+// glow on hover: dots gather around the button, more of them the closer the pointer gets (few at the far end, full by the button)
+$("glowOn").checked = !!S.glow;
+$("glowOn").onchange = (e) => { S.glow = e.target.checked; save(); if (!S.glow) rowGlow?.glow(0); note(S.glow ? "Move your mouse along the row toward the button" : "Press the button"); };
+let rowGlow = null;
+$("rowEl").addEventListener("pointermove", (e) => {
+  if (!S.glow || busy || e.pointerType === "touch") return;
+  rowGlow ??= pyxlate($("rowEl"), { button: $("rowBtn"), side: "right" });
+  rowGlow.set({ ...options(), button: $("rowBtn"), side: "right" });
+  const r = $("rowEl").getBoundingClientRect(), b = $("rowBtn").getBoundingClientRect();
+  const d = Math.hypot(e.clientX - (b.left + b.width / 2), e.clientY - (b.top + b.height / 2));
+  rowGlow.glow(0.18 + 0.82 * Math.max(0, 1 - d / (r.width * 0.92)) ** 1.2);   // a few dots even at the far end
+});
+$("rowEl").addEventListener("pointerleave", () => rowGlow?.glow(0));
+$("rowBtn").addEventListener("pointerdown", () => rowGlow?.glow(0), true);
 
 /* ---- tabs ---- */
 const note = (t) => ($("note").textContent = t);
