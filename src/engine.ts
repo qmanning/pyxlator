@@ -287,12 +287,19 @@ export function drawPyx(ctx: CanvasRenderingContext2D, g: PyxGrid, u: number, ms
         if (!g.inside[k]) continue;
         const x = T.x + (k % g.cols) * cell, y = T.y + Math.floor(k / g.cols) * cell, into = R - g.d[k];
         let v = 0, ci = 0, sparkle = false;
-        if (bandH > 0.5) {   // the band along the button's edge: densest at the edge, a rainbow fringe on top
-            const top = bandH * (1 - 0.22 * (g.lat[k] / g.maxLat) ** 2), f = g.depth[k] / top;
+        if (bandH > 0.5) {   // the build-up along the button's edge: a ragged, living front, densest at the edge, a rainbow fringe on top
+            // tongues that rise and fall: three waves along the edge, each drifting at its own speed (never one flat line)
+            const along = (sd.nx ? Math.floor(k / g.cols) : k % g.cols) * cell, t = ms / 1000;
+            const w = Math.max(24, (sd.nx ? T.h : T.w) * 0.1);
+            const n = 0.5 * Math.sin(along / (w * 1.7) + t * 2.3 + 1.3) + 0.3 * Math.sin(along / (w * 0.8) - t * 3.7 + 4.1) + 0.2 * Math.sin(along / (w * 0.37) + t * 6.1 + 2.2);
+            const top = Math.max(1, bandH * (1 - 0.22 * (g.lat[k] / g.maxLat) ** 2) * (1 + 0.5 * n)), f = g.depth[k] / top;
             if (f < 1.15) {
                 v = Math.max(0, 1 - f) ** 1.2 * 0.62 + Math.max(0, 0.24 * (1 - Math.abs(f - 0.9) * 5));
+                v *= 0.7 + 0.6 * hash(k, Math.floor(ms / 90), 23);   // grain: not every dot the same strength
                 if (s.glitch && hash(k, flick, 5) < 0.12 * s.glitch) v *= 0.3;
                 ci = ring(clamp((1.1 - f) / 0.8)) + g.rnd[k] * 0.05;
+            } else if (f < 1.9 && hash(k, Math.floor(ms / 70), 37) < 0.07 * (1.9 - f)) {   // embers: loose dots flicking up ahead of it
+                v = 0.5; ci = ring(0.05 + 0.2 * g.rnd[k]);
             }
         }
         if (R > 0 && into > 0) {   // the dome: filled rings, warm at the front; it clears from the button's side out, edges last
