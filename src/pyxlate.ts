@@ -12,7 +12,7 @@ import {
 } from "./engine";
 
 /** the defaults: the settings IcedCoffee's export uses */
-export const PYX_DEFAULTS: PyxSettings = { ...PYX_ICEDCOFFEE, sizeJitter: 0 };
+export const PYX_DEFAULTS: PyxSettings = { ...PYX_ICEDCOFFEE, sizeJitter: 0, echoX: 0, echoY: 0 };
 /** the default colors: hot pink, orange, sky blue, violet */
 export const PYX_COLORS = ["#FF3366", "#FF9933", "#33CCFF", "#9966FF"];
 
@@ -233,7 +233,7 @@ export function pyxlate(target: HTMLElement, options: PyxlateOptions = {}): Pyxl
             inner.style.transform = sm > 0.001
                 ? `translate(${(tx * 16 * sm).toFixed(2)}px, ${(ty * 16 * sm).toFixed(2)}px) scale(${o.nx ? 1 + 0.1 * sm : 1}, ${o.ny ? 1 + 0.1 * sm : 1})` : "";
             const ea = amt * (0.4 + s.pull);
-            inner.style.textShadow = ea > 0.02 ? echoes(tx, ty, s.aberrationPx * 0.7 * ea, colors) : "";
+            inner.style.textShadow = ea > 0.02 ? echoes(tx, ty, s.aberrationPx * 0.7 * ea, colors, (s.echoX ?? 0) * ea, (s.echoY ?? 0) * ea) : "";
             const step = Math.floor(ms / 45);
             rows.forEach((el, i) => {
                 const tilt = (hashN(i, 1, 17) - 0.5) * 2 * 6 * s.bend * sm, go = hashN(i, step, 3) < s.glitch * sm * 0.5;
@@ -300,9 +300,9 @@ function springTo(t: number, w = 9, z = 0.55) {
 }
 function hashN(x: number, y: number, s: number) { let h = (x * 374761393 + y * 668265263 + s * 2147483647) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
 /** stacked copies of the text in the colors, trailing toward the button, plus one the other way */
-function echoes(tx: number, ty: number, gap: number, colors: string[]) {
-    const out: string[] = [], n = 4;
-    for (let i = 1; i <= n; i++) { const c = colors[Math.floor(((i - 1) / n) * colors.length) % colors.length]; out.push(`${(tx * gap * i).toFixed(2)}px ${(ty * gap * i).toFixed(2)}px 0 ${c}`); }
+function echoes(tx: number, ty: number, gap: number, colors: string[], ex = 0, ey = 0) {
+    const out: string[] = [], n = 4;   // ex, ey: each echo pushed that much further sideways and down (echoX, echoY)
+    for (let i = 1; i <= n; i++) { const c = colors[Math.floor(((i - 1) / n) * colors.length) % colors.length]; out.push(`${(tx * gap * i + ex * i).toFixed(2)}px ${(ty * gap * i + ey * i).toFixed(2)}px 0 ${c}`); }
     out.push(`${(-tx * gap * 0.35).toFixed(2)}px ${(-ty * gap * 0.35).toFixed(2)}px 0 ${colors[Math.floor(colors.length / 2)]}`);
     return out.join(", ");
 }

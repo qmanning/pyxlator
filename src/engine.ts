@@ -24,6 +24,8 @@ export interface PyxSettings {
     /** 0..1 */ glitch: number;
     /** 0..1: the edge sparkle at the end */ tingle: number;
     /** 0..1: how much each dot's size varies from the others (each dot keeps its own size). Default 0: all alike */ sizeJitter?: number;
+    /** css px: each echo is pushed this much further sideways (+ right) and down (+ down), on top of trailing toward the button.
+     *  Default 0, 0 */ echoX?: number; echoY?: number;
 }
 /** IcedCoffee's export (Q, Dec 5: the lab's "button outside target", the Composer's toolbar above the page) */
 export const PYX_ICEDCOFFEE: PyxSettings = { durationMs: 1850, pull: 1, bend: 0.6, cellPx: 6, intensity: 1.5, spread: 0.5, aberrationPx: 10.5, glitch: 0.65, tingle: 1 };
@@ -262,7 +264,7 @@ export function drawPyx(ctx: CanvasRenderingContext2D, g: PyxGrid, u: number, ms
             const n = 4;
             for (let i = n; i >= 1; i--) {
                 const off = i * s.aberrationPx * 0.7 * ea, img = b.echoes[Math.floor(((i - 1) / n) * b.echoes.length) % b.echoes.length];
-                drawStrips(img, tx * off, ty * off, 1, "source-over");
+                drawStrips(img, tx * off + i * (s.echoX ?? 0) * ea, ty * off + i * (s.echoY ?? 0) * ea, 1, "source-over");
             }
             const back = s.aberrationPx * 0.25 * ea;
             drawStrips(b.echoes[Math.floor(b.echoes.length / 2)], -tx * back, -ty * back, 1, "source-over");

@@ -10,6 +10,9 @@ export interface PyxSettings {
     /** 0..1 */ glitch: number;
     /** 0..1: the edge sparkle at the end */ tingle: number;
     /** 0..1: how much each dot's size varies from the others (each dot keeps its own size). Default 0: all alike */ sizeJitter?: number;
+    /** css px: each echo is pushed this much further sideways (+ right) and down (+ down), on top of trailing toward the button.
+     *  Default 0, 0 */ echoX?: number;
+    echoY?: number;
 }
 /** IcedCoffee's export (Q, Dec 5: the lab's "button outside target", the Composer's toolbar above the page) */
 export declare const PYX_ICEDCOFFEE: PyxSettings;

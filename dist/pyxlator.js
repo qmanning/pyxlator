@@ -247,7 +247,7 @@ function drawPyx(ctx, g, u, ms, s, colors, o = {}) {
       const n = 4;
       for (let i = n; i >= 1; i--) {
         const off = i * s.aberrationPx * 0.7 * ea, img = b.echoes[Math.floor((i - 1) / n * b.echoes.length) % b.echoes.length];
-        drawStrips(img, tx * off, ty * off, 1, "source-over");
+        drawStrips(img, tx * off + i * (s.echoX ?? 0) * ea, ty * off + i * (s.echoY ?? 0) * ea, 1, "source-over");
       }
       const back = s.aberrationPx * 0.25 * ea;
       drawStrips(b.echoes[Math.floor(b.echoes.length / 2)], -tx * back, -ty * back, 1, "source-over");
@@ -341,7 +341,7 @@ function drawPyxCalm(ctx, T, p, accent) {
 }
 
 // src/pyxlate.ts
-var PYX_DEFAULTS = { ...PYX_ICEDCOFFEE, sizeJitter: 0 };
+var PYX_DEFAULTS = { ...PYX_ICEDCOFFEE, sizeJitter: 0, echoX: 0, echoY: 0 };
 var PYX_COLORS = ["#FF3366", "#FF9933", "#33CCFF", "#9966FF"];
 var STYLE_ID = "pyxlator-style";
 var BTN = "pyx-btn";
@@ -559,7 +559,7 @@ function pyxlate(target, options = {}) {
       inner.style.transformOrigin = `${o.ox - bl}px ${o.oy - bt}px`;
       inner.style.transform = sm > 1e-3 ? `translate(${(tx * 16 * sm).toFixed(2)}px, ${(ty * 16 * sm).toFixed(2)}px) scale(${o.nx ? 1 + 0.1 * sm : 1}, ${o.ny ? 1 + 0.1 * sm : 1})` : "";
       const ea = amt * (0.4 + s.pull);
-      inner.style.textShadow = ea > 0.02 ? echoes(tx, ty, s.aberrationPx * 0.7 * ea, colors) : "";
+      inner.style.textShadow = ea > 0.02 ? echoes(tx, ty, s.aberrationPx * 0.7 * ea, colors, (s.echoX ?? 0) * ea, (s.echoY ?? 0) * ea) : "";
       const step = Math.floor(ms / 45);
       rows.forEach((el, i) => {
         const tilt = (hashN(i, 1, 17) - 0.5) * 2 * 6 * s.bend * sm, go = hashN(i, step, 3) < s.glitch * sm * 0.5;
@@ -628,11 +628,11 @@ function hashN(x, y, s) {
   h = Math.imul(h ^ h >>> 13, 1274126177);
   return ((h ^ h >>> 16) >>> 0) / 4294967296;
 }
-function echoes(tx, ty, gap, colors) {
+function echoes(tx, ty, gap, colors, ex = 0, ey = 0) {
   const out = [], n = 4;
   for (let i = 1; i <= n; i++) {
     const c = colors[Math.floor((i - 1) / n * colors.length) % colors.length];
-    out.push(`${(tx * gap * i).toFixed(2)}px ${(ty * gap * i).toFixed(2)}px 0 ${c}`);
+    out.push(`${(tx * gap * i + ex * i).toFixed(2)}px ${(ty * gap * i + ey * i).toFixed(2)}px 0 ${c}`);
   }
   out.push(`${(-tx * gap * 0.35).toFixed(2)}px ${(-ty * gap * 0.35).toFixed(2)}px 0 ${colors[Math.floor(colors.length / 2)]}`);
   return out.join(", ");
