@@ -368,7 +368,7 @@ function drawPyxGlow(ctx, g, amount, ms, s, colors, at, from, hole) {
     }
     let v, f;
     if (from) {
-      const px = from.x - at.x, py = from.y - at.y, pl = Math.max(1e-3, Math.hypot(px, py));
+      const px = from.x < at.x ? -1 : 1, py = 0, pl = 1;
       const len = Math.max(3 * cell, (0.15 + 0.8 * amount) * Math.max(T.w, T.h)), sx = at.x + px / pl * len, sy = at.y + py / pl * len;
       const dx = at.x - sx, dy = at.y - sy;
       const t = ((cx - sx) * dx + (cy - sy) * dy) / (len * len), q = Math.abs((cx - sx) * dy - (cy - sy) * dx) / len;

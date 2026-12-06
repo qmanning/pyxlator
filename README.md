@@ -78,7 +78,7 @@ card.addEventListener("pointerenter", (e) => {
 
 ### A glow before the press
 
-`fx.glow(amount, from)` (0 to 1) streams dots into the button from the direction of `from` (the pointer): short and sparse at low amounts, longer and filled in near 1. The button stays clear, on top. It eases to each new value, and a `play()` takes over from it. For a row, tie it to how close the pointer is to the button:
+`fx.glow(amount, from)` (0 to 1) streams dots straight into the button from the side `from` (the pointer) is on: short and sparse at low amounts, longer and filled in near 1. The button stays clear, on top. It eases to each new value, and a `play()` takes over from it. For a row, tie it to how close the pointer is to the button:
 
 ```js
 row.addEventListener("pointermove", (e) => {

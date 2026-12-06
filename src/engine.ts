@@ -367,8 +367,8 @@ export function drawPyx(ctx: CanvasRenderingContext2D, g: PyxGrid, u: number, ms
 
 /** a standing glow of dots for a hover that hasn't pressed anything yet. `at` is the button's center (the grid's units); `hole`
  *  (the button's box) is left clear so the button stays on top.
- *  With `from` (the pointer) the dots stream from the pointer's side toward the button, along the line between them, thickest at
- *  the button; without it they gather round the button. `amount` 0..1: at 0 nothing; as it rises there are more of them, bigger.
+ *  With `from` (the pointer) the dots stream level into the button from the pointer's side (straight across, they never turn
+ *  to follow it), thickest at the button; without it they gather round the button. `amount` 0..1: at 0 nothing; as it rises there are more of them, bigger.
  *  Warm by the button, cool further out. They move with `ms`, so a held hover stays alive */
 export function drawPyxGlow(ctx: CanvasRenderingContext2D, g: PyxGrid, amount: number, ms: number, s: PyxSettings, colors: string[], at: { x: number; y: number }, from?: { x: number; y: number } | null, hole?: { x: number; y: number; w: number; h: number; r: number } | null) {
     if (amount <= 0.005) return;
@@ -386,7 +386,8 @@ export function drawPyxGlow(ctx: CanvasRenderingContext2D, g: PyxGrid, amount: n
         if (from) {
             // a stream from the pointer's direction into the button: it reaches further back toward the pointer (and fills in) as
             // the amount rises. t runs 0 at its far end to 1 at the button; q is how far off its line
-            const px = from.x - at.x, py = from.y - at.y, pl = Math.max(1e-3, Math.hypot(px, py));
+            // straight across, never turning: it comes in level from the pointer's side (left of the button: left to right)
+            const px = from.x < at.x ? -1 : 1, py = 0, pl = 1;
             const len = Math.max(3 * cell, (0.15 + 0.8 * amount) * Math.max(T.w, T.h)), sx = at.x + (px / pl) * len, sy = at.y + (py / pl) * len;
             const dx = at.x - sx, dy = at.y - sy;
             const t = ((cx - sx) * dx + (cy - sy) * dy) / (len * len), q = Math.abs((cx - sx) * dy - (cy - sy) * dx) / len;
