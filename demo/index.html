@@ -14,6 +14,9 @@
   main { padding: 28px 40px 60px; display: flex; flex-direction: column; align-items: center; gap: 24px; min-width: 0; }
   header { width: 100%; max-width: 720px; display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
   header h1 { margin: 0; font-size: 22px; font-weight: 700; }
+  /* optical spacing: Doto is monospace (every glyph 0.6em), so the gaps are set by the dots, not the boxes. Measured ink: most
+     letters leave 0.13em between their dots; the l sits centered in its box with 0.1em more air each side, so it's pulled in */
+  header h1 .k-l { font-weight: inherit; margin: 0 -.1em; }
   header h1 span { color: var(--yellow); font-family: Doto, monospace; font-weight: 550; font-size: 34px; letter-spacing: .02em; line-height: 1; }
   header a { color: var(--muted); font-size: 13px; }
   .tabs { display: flex; gap: 4px; padding: 4px; border: 1px solid var(--line); border-radius: 999px; }
@@ -67,7 +70,7 @@
 <body>
 <main>
   <header>
-    <h1><span aria-label="Pyxlator">pyxlator</span></h1>
+    <h1 aria-label="Pyxlator"><span aria-hidden="true">pyx<b class="k-l">l</b>ator</span></h1>
     <a href="https://github.com/qmanning/pyxlator">Source on GitHub</a>
   </header>
   <div class="tabs" role="tablist" aria-label="Layout">
