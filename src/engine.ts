@@ -23,6 +23,7 @@ export interface PyxSettings {
     /** chromatic echoes' spacing, css px */ aberrationPx: number;
     /** 0..1 */ glitch: number;
     /** 0..1: the edge sparkle at the end */ tingle: number;
+    /** 0..1: how much each dot's size varies from the others (each dot keeps its own size). Default 0: all alike */ sizeJitter?: number;
 }
 /** IcedCoffee's export (Q, Dec 5: the lab's "button outside target", the Composer's toolbar above the page) */
 export const PYX_ICEDCOFFEE: PyxSettings = { durationMs: 1850, pull: 1, bend: 0.6, cellPx: 6, intensity: 1.5, spread: 0.5, aberrationPx: 10.5, glitch: 0.65, tingle: 1 };
@@ -316,7 +317,8 @@ export function drawPyx(ctx: CanvasRenderingContext2D, g: PyxGrid, u: number, ms
         }
         v *= s.intensity;
         if (v < 0.14 || v <= g.bay[k] * 0.55) continue;
-        dot(paths[bandAt(ci, g.bay2[k], nB)], x, y, cell, Math.min(1, v));
+        const jit = s.sizeJitter ? 1 + (hash(k, 0, 41) * 2 - 1) * s.sizeJitter : 1;   // each dot its own size, the same every frame
+        dot(paths[bandAt(ci, g.bay2[k], nB)], x, y, cell, Math.min(1, v * jit));
     }
     // the reveal: what's under the effect shows where the dome has passed (the picture of the old content is cut away there)
     if (mctx && mimg && o.mask) {

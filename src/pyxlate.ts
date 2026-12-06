@@ -12,7 +12,7 @@ import {
 } from "./engine";
 
 /** the defaults: the settings IcedCoffee's export uses */
-export const PYX_DEFAULTS: PyxSettings = { ...PYX_ICEDCOFFEE };
+export const PYX_DEFAULTS: PyxSettings = { ...PYX_ICEDCOFFEE, sizeJitter: 0 };
 /** the default colors: hot pink, orange, sky blue, violet */
 export const PYX_COLORS = ["#FF3366", "#FF9933", "#33CCFF", "#9966FF"];
 
@@ -30,6 +30,8 @@ export interface PyxlateOptions extends Partial<PyxSettings> {
     radius?: number;
     /** true: the calm version (a fade and a soft outline, nothing moves). Default: follows prefers-reduced-motion */
     reducedMotion?: boolean;
+    /** when the new content is a different size, the element springs from its old size to its new one. Default: true */
+    resize?: boolean;
 }
 export interface PyxPlay {
     /** called once, under the dome, to change the element's content to its new state (Join turns into Leave, a form into "Sent") */
@@ -126,12 +128,20 @@ export function pyxlate(target: HTMLElement, options: PyxlateOptions = {}): Pyxl
         fit(); addEventListener("resize", fit);
 
         // ---- the grid, in the element's own box ----
-        const r0 = target.getBoundingClientRect(), T = { x: 0, y: 0, w: r0.width, h: r0.height };
-        let at0 = { x: r0.width / 2, y: -1 };
-        if (btn) { const b = btn.getBoundingClientRect(); at0 = { x: b.left + b.width / 2 - r0.left, y: b.top + b.height / 2 - r0.top }; }
-        const g: PyxGrid = pyxGrid(T, pyxSide(T, at0, opts.side ?? (btn ? undefined : "top")), s, radius);
-        const mask = document.createElement("canvas"); mask.width = g.cols; mask.height = g.rows;
-        const mctx = mask.getContext("2d"), mimg = mctx?.createImageData(g.cols, g.rows);
+        // (rebuilt whenever the element changes size, so the dots always fill it)
+        const mask = document.createElement("canvas"), mctx = mask.getContext("2d");
+        let T = { x: 0, y: 0, w: 0, h: 0 }, g!: PyxGrid, mimg: ImageData | undefined;
+        const liveButton = () => (btn && btn.isConnected ? btn : btnPath ? follow(target, btnPath) : null);
+        const buildGrid = (r: DOMRect) => {
+            T = { x: 0, y: 0, w: r.width, h: r.height };
+            let at = { x: r.width / 2, y: -1 };
+            const b0 = liveButton();
+            if (b0) { const b = b0.getBoundingClientRect(); at = { x: b.left + b.width / 2 - r.left, y: b.top + b.height / 2 - r.top }; }
+            g = pyxGrid(T, pyxSide(T, at, opts.side ?? (btn ? undefined : "top")), s, radius);
+            mask.width = g.cols; mask.height = g.rows; mimg = mctx?.createImageData(g.cols, g.rows);
+        };
+        buildGrid(target.getBoundingClientRect());
+        const from = { w: target.offsetWidth, h: target.offsetHeight };
         const bl = parseFloat(cs.borderLeftWidth) || 0, bt = parseFloat(cs.borderTopWidth) || 0;
 
         // ---- the button: dots of its own fill ----
@@ -152,13 +162,32 @@ export function pyxlate(target: HTMLElement, options: PyxlateOptions = {}): Pyxl
         // ---- the run ----
         const t0 = performance.now();
         let readyAt: number | null = p.hold ? null : 0, swapped = false, done = false, raf = 0, fadeFrom = 0, maskBusy = false;
+        // the new content is a different size: the element springs from its old size to its new one (and whatever is around it moves too)
+        let grow: { from: { w: number; h: number }; to: { w: number; h: number }; at: number; saved: string[] } | null = null;
+        const GROW_MS = Math.max(380, 0.32 * D);
+        const growDone = () => {
+            if (!grow) return;
+            [target.style.width, target.style.height, target.style.boxSizing, target.style.overflow] = grow.saved; grow = null;
+        };
         let resolve!: () => void;
         const finished = new Promise<void>((r) => (resolve = r));
-        const doSwap = () => { if (swapped) return; swapped = true; try { p.swap?.(); } catch (e) { console.error(e); } };
+        const doSwap = () => {
+            if (swapped) return; swapped = true;
+            try { p.swap?.(); } catch (e) { console.error(e); }
+            if (!done && !layer.isConnected) target.append(layer);   // a swap that rewrote the element's HTML took the copy with it
+            const to = { w: target.offsetWidth, h: target.offsetHeight };
+            if (!done && !reduced && opts.resize !== false && (Math.abs(to.w - from.w) > 0.5 || Math.abs(to.h - from.h) > 0.5)) {
+                const st = target.style;
+                grow = { from, to, at: performance.now() - t0, saved: [st.width, st.height, st.boxSizing, st.overflow] };
+                st.boxSizing = "border-box"; st.overflow = "hidden";
+                if (Math.abs(to.w - from.w) > 0.5) st.width = `${from.w}px`;
+                if (Math.abs(to.h - from.h) > 0.5) st.height = `${from.h}px`;
+            }
+        };
         const end = () => {
             if (done) return; done = true;
             cancelAnimationFrame(raf); removeEventListener("resize", fit);
-            doSwap();
+            doSwap(); growDone();
             layer.remove(); canvas.remove();
             for (const el of btns) { el.classList.remove(BTN); for (const v of ["--pyx-v", "--pyx-cell", "--pyx-ink"]) el.style.removeProperty(v); }
             if (btn) btn.style.scale = savedScale;
@@ -169,8 +198,16 @@ export function pyxlate(target: HTMLElement, options: PyxlateOptions = {}): Pyxl
         };
         const frame = (now: number) => {
             if (done) return;
-            const ms = now - t0, r = target.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+            const ms = now - t0, dpr = window.devicePixelRatio || 1;
             if (!ctx) return end();
+            if (grow) {   // a spring, never a jump: a touch of overshoot, settled by the end
+                const k = springTo((ms - grow.at) / GROW_MS, 8.5, 0.72), st = target.style;
+                if (st.width) st.width = `${grow.from.w + (grow.to.w - grow.from.w) * k}px`;
+                if (st.height) st.height = `${grow.from.h + (grow.to.h - grow.from.h) * k}px`;
+                if (ms - grow.at >= GROW_MS) growDone();
+            }
+            const r = target.getBoundingClientRect();
+            if (Math.abs(r.width - T.w) > 0.5 || Math.abs(r.height - T.h) > 0.5) buildGrid(r);   // the dots follow the size
             ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, canvas.width, canvas.height);
             ctx.setTransform(dpr, 0, 0, dpr, r.left * dpr, r.top * dpr);
 

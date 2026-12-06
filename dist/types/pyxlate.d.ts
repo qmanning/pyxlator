@@ -17,6 +17,8 @@ export interface PyxlateOptions extends Partial<PyxSettings> {
     radius?: number;
     /** true: the calm version (a fade and a soft outline, nothing moves). Default: follows prefers-reduced-motion */
     reducedMotion?: boolean;
+    /** when the new content is a different size, the element springs from its old size to its new one. Default: true */
+    resize?: boolean;
 }
 export interface PyxPlay {
     /** called once, under the dome, to change the element's content to its new state (Join turns into Leave, a form into "Sent") */

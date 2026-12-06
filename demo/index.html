@@ -109,8 +109,7 @@
   </div>
 
   <div class="actions">
-    <button class="ghost" id="replay">Replay</button>
-    <span id="note">Press the button, or Replay</span>
+    <span id="note">Press the button</span>
   </div>
 </main>
 
@@ -137,6 +136,7 @@ const SLIDERS = [
   ["durationMs", "Duration", 600, 4000, 50, "ms"], ["pull", "Pull", 0, 1, 0.01], ["bend", "Bend", 0, 1, 0.01],
   ["cellPx", "Halftone cell", 2, 16, 0.5, "px"], ["intensity", "Intensity", 0.3, 1.5, 0.05], ["spread", "Spread", 0, 1, 0.01],
   ["aberrationPx", "Chromatic echoes", 0, 16, 0.5, "px"], ["glitch", "Glitch", 0, 1, 0.01], ["tingle", "Edge tingle", 0, 1, 0.01],
+  ["sizeJitter", "Size variance", 0, 1, 0.01],
 ];
 const fresh = () => ({ ...PYX_DEFAULTS, colors: [...PYX_COLORS], relight: true, hold: false, reduced: false, scene: "inside" });
 let S = { ...fresh(), ...(JSON.parse(localStorage.getItem(KEY) || "null") || {}) };
@@ -161,17 +161,19 @@ const options = () => ({ ...Object.fromEntries(SLIDERS.map(([k]) => [k, S[k]])),
 
 /* ---- the three scenes ---- */
 const CARD_BEFORE = `<h2>Export your resume</h2><p>Mara Quill, Product Designer. One page, US Letter.</p><div class="meta"><span>Halcyon Transit</span><span>·</span><span>Edited 2 min ago</span></div><button class="btn cta" id="cardBtn">Export PDF</button>`;
-const CARD_AFTER = `<h2>Saved!</h2><p>Mara-Quill-Resume.pdf is in your Downloads.</p><div class="meta"><span>1 page</span><span>·</span><span>184 KB</span></div><button class="btn cta" id="cardBtn">Open file</button>`;
+const CARD_AFTER = `<h2>Saved!</h2><p>It's in your Downloads.</p><button class="btn cta" id="cardBtn">Export again</button>`;   // shorter on purpose: the card springs to its new size
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let busy = false;
 
-function cardReset() { $("card").innerHTML = CARD_BEFORE; $("cardBtn").onclick = playCard; }
+let saved = false;
+function cardSet(after) { saved = after; $("card").innerHTML = after ? CARD_AFTER : CARD_BEFORE; $("cardBtn").onclick = playCard; }
+const cardReset = () => cardSet(false);
 async function playCard() {
   if (busy) return; busy = true; note("Playing");
   const fx = pyxlate($("card"), { ...options(), button: $("cardBtn") });
-  const run = fx.play({ hold: S.hold, swap: () => { $("card").innerHTML = CARD_AFTER; } });
+  const run = fx.play({ hold: S.hold, swap: () => cardSet(!saved) });   // each press flips it: Export PDF, then back again
   if (S.hold) { await sleep(2000); run.release(); }
-  await run; busy = false; note("Done. Replay to see it again");
+  await run; busy = false; note("Done. Press it again");
 }
 
 async function playPage() {
@@ -179,7 +181,7 @@ async function playPage() {
   const fx = pyxlate($("page"), { ...options(), button: $("exportBtn") });
   const run = fx.play({ hold: true });   // an export: the dome holds until the file exists
   await sleep(S.hold ? 2000 : 300); run.release();
-  await run; busy = false; note("Saved. Replay to see it again");
+  await run; busy = false; note("Saved. Press it again");
 }
 $("exportBtn").onclick = playPage;
 
@@ -194,16 +196,15 @@ async function playRow() {
 }
 $("rowBtn").onclick = playRow;
 
-/* ---- tabs, replay ---- */
+/* ---- tabs ---- */
 const note = (t) => ($("note").textContent = t);
 function setScene(k) {
   S.scene = k; save();
   document.querySelectorAll(".tabs button").forEach((b) => b.setAttribute("aria-selected", b.dataset.scene === k));
   for (const id of ["inside", "outside", "row"]) $(id).hidden = id !== k;
-  cardReset(); note("Press the button, or Replay");
+  cardReset(); note("Press the button");
 }
 document.querySelectorAll(".tabs button").forEach((b) => (b.onclick = () => !busy && setScene(b.dataset.scene)));
-$("replay").onclick = () => { if (busy) return; if (S.scene === "inside") { cardReset(); playCard(); } else if (S.scene === "outside") playPage(); else playRow(); };
 
 renderControls(); setScene(S.scene);
 window.__pyx = { S, playCard, playPage, playRow };

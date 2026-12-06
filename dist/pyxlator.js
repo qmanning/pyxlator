@@ -313,7 +313,8 @@ function drawPyx(ctx, g, u, ms, s, colors, o = {}) {
     }
     v *= s.intensity;
     if (v < 0.14 || v <= g.bay[k] * 0.55) continue;
-    dot(paths[bandAt(ci, g.bay2[k], nB)], x, y, cell, Math.min(1, v));
+    const jit = s.sizeJitter ? 1 + (hash(k, 0, 41) * 2 - 1) * s.sizeJitter : 1;
+    dot(paths[bandAt(ci, g.bay2[k], nB)], x, y, cell, Math.min(1, v * jit));
   }
   if (mctx && mimg && o.mask) {
     mctx.putImageData(mimg, 0, 0);
@@ -340,7 +341,7 @@ function drawPyxCalm(ctx, T, p, accent) {
 }
 
 // src/pyxlate.ts
-var PYX_DEFAULTS = { ...PYX_ICEDCOFFEE };
+var PYX_DEFAULTS = { ...PYX_ICEDCOFFEE, sizeJitter: 0 };
 var PYX_COLORS = ["#FF3366", "#FF9933", "#33CCFF", "#9966FF"];
 var STYLE_ID = "pyxlator-style";
 var BTN = "pyx-btn";
@@ -436,17 +437,24 @@ function pyxlate(target, options = {}) {
     };
     fit();
     addEventListener("resize", fit);
-    const r0 = target.getBoundingClientRect(), T = { x: 0, y: 0, w: r0.width, h: r0.height };
-    let at0 = { x: r0.width / 2, y: -1 };
-    if (btn) {
-      const b = btn.getBoundingClientRect();
-      at0 = { x: b.left + b.width / 2 - r0.left, y: b.top + b.height / 2 - r0.top };
-    }
-    const g = pyxGrid(T, pyxSide(T, at0, opts.side ?? (btn ? void 0 : "top")), s, radius);
-    const mask = document.createElement("canvas");
-    mask.width = g.cols;
-    mask.height = g.rows;
-    const mctx = mask.getContext("2d"), mimg = mctx?.createImageData(g.cols, g.rows);
+    const mask = document.createElement("canvas"), mctx = mask.getContext("2d");
+    let T = { x: 0, y: 0, w: 0, h: 0 }, g, mimg;
+    const liveButton = () => btn && btn.isConnected ? btn : btnPath ? follow(target, btnPath) : null;
+    const buildGrid = (r) => {
+      T = { x: 0, y: 0, w: r.width, h: r.height };
+      let at = { x: r.width / 2, y: -1 };
+      const b0 = liveButton();
+      if (b0) {
+        const b = b0.getBoundingClientRect();
+        at = { x: b.left + b.width / 2 - r.left, y: b.top + b.height / 2 - r.top };
+      }
+      g = pyxGrid(T, pyxSide(T, at, opts.side ?? (btn ? void 0 : "top")), s, radius);
+      mask.width = g.cols;
+      mask.height = g.rows;
+      mimg = mctx?.createImageData(g.cols, g.rows);
+    };
+    buildGrid(target.getBoundingClientRect());
+    const from = { w: target.offsetWidth, h: target.offsetHeight };
     const bl = parseFloat(cs.borderLeftWidth) || 0, bt = parseFloat(cs.borderTopWidth) || 0;
     const ink = (() => {
       if (!btn) return null;
@@ -467,6 +475,13 @@ function pyxlate(target, options = {}) {
     };
     const t0 = performance.now();
     let readyAt = p.hold ? null : 0, swapped = false, done = false, raf = 0, fadeFrom = 0, maskBusy = false;
+    let grow = null;
+    const GROW_MS = Math.max(380, 0.32 * D);
+    const growDone = () => {
+      if (!grow) return;
+      [target.style.width, target.style.height, target.style.boxSizing, target.style.overflow] = grow.saved;
+      grow = null;
+    };
     let resolve;
     const finished = new Promise((r) => resolve = r);
     const doSwap = () => {
@@ -477,6 +492,16 @@ function pyxlate(target, options = {}) {
       } catch (e) {
         console.error(e);
       }
+      if (!done && !layer.isConnected) target.append(layer);
+      const to = { w: target.offsetWidth, h: target.offsetHeight };
+      if (!done && !reduced && opts.resize !== false && (Math.abs(to.w - from.w) > 0.5 || Math.abs(to.h - from.h) > 0.5)) {
+        const st = target.style;
+        grow = { from, to, at: performance.now() - t0, saved: [st.width, st.height, st.boxSizing, st.overflow] };
+        st.boxSizing = "border-box";
+        st.overflow = "hidden";
+        if (Math.abs(to.w - from.w) > 0.5) st.width = `${from.w}px`;
+        if (Math.abs(to.h - from.h) > 0.5) st.height = `${from.h}px`;
+      }
     };
     const end = () => {
       if (done) return;
@@ -484,6 +509,7 @@ function pyxlate(target, options = {}) {
       cancelAnimationFrame(raf);
       removeEventListener("resize", fit);
       doSwap();
+      growDone();
       layer.remove();
       canvas.remove();
       for (const el of btns) {
@@ -498,8 +524,16 @@ function pyxlate(target, options = {}) {
     };
     const frame = (now) => {
       if (done) return;
-      const ms = now - t0, r = target.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+      const ms = now - t0, dpr = window.devicePixelRatio || 1;
       if (!ctx) return end();
+      if (grow) {
+        const k = springTo((ms - grow.at) / GROW_MS, 8.5, 0.72), st = target.style;
+        if (st.width) st.width = `${grow.from.w + (grow.to.w - grow.from.w) * k}px`;
+        if (st.height) st.height = `${grow.from.h + (grow.to.h - grow.from.h) * k}px`;
+        if (ms - grow.at >= GROW_MS) growDone();
+      }
+      const r = target.getBoundingClientRect();
+      if (Math.abs(r.width - T.w) > 0.5 || Math.abs(r.height - T.h) > 0.5) buildGrid(r);
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       ctx.setTransform(dpr, 0, 0, dpr, r.left * dpr, r.top * dpr);

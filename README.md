@@ -29,6 +29,7 @@ Waiting on real work, like an upload or an export? Ask it to **hold**: the dome 
 - The dots are drawn on one canvas laid over the window (`pointer-events: none`), from a cell grid over your element.
 - The "pull" happens to a **copy** of your element's content, laid over it. Your real content is never moved, so you can change it under the copy at any time.
 - `swap()` is called under the dome. You change your content there, and the reveal cuts the copy away dot by dot to show it.
+- If the new content is a different size, the element springs from the old size to the new one, and the dots follow it.
 - Every color is adjusted to read on your element's background (4.5:1 on dark, 2.6:1 on light) unless you turn that off.
 - When the run ends, everything it added is removed: the copy, the canvas, the button's class.
 
@@ -107,6 +108,8 @@ Set your state in `swap`. React draws the new content while the old copy is stil
 | `aberrationPx` | 10.5 | 0 to 16 | Spacing of the rainbow echoes, in CSS px |
 | `glitch` | 0.65 | 0 to 1 | Jitter and flicker |
 | `tingle` | 1 | 0 to 1 | The edge sparkle at the end |
+| `sizeJitter` | 0 | 0 to 1 | How much the dots' sizes vary. 0: all alike. Each dot keeps its own size |
+| `resize` | `true` | true, false | When the new content is a different size, the element springs to it (the dots follow) |
 
 The demo's **Copy settings** gives JSON you can pass straight to `pyxlate()`.
 
