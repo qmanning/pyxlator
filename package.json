@@ -1,0 +1,22 @@
+{
+  "name": "pyxlator",
+  "version": "0.1.0",
+  "description": "Press a button: the content pulls into it, a halftone dome bursts out of the nearest edge, and the last dots twinkle away. One file, no dependencies.",
+  "type": "module",
+  "main": "dist/pyxlator.js",
+  "module": "dist/pyxlator.js",
+  "types": "dist/types/index.d.ts",
+  "exports": { ".": { "types": "./dist/types/index.d.ts", "default": "./dist/pyxlator.js" } },
+  "files": ["dist", "react", "src", "README.md", "LICENSE"],
+  "sideEffects": false,
+  "scripts": {
+    "build": "esbuild src/index.ts --bundle --format=esm --target=es2020 --outfile=dist/pyxlator.js --legal-comments=inline && esbuild src/index.ts --bundle --format=esm --target=es2020 --minify --outfile=dist/pyxlator.min.js && tsc -p tsconfig.json",
+    "demo": "npm run build && python3 -m http.server 5241"
+  },
+  "keywords": ["animation", "halftone", "dither", "canvas", "button", "effect", "microinteraction"],
+  "author": "Q Manning (https://qmanning.com)",
+  "license": "MIT",
+  "repository": { "type": "git", "url": "git+https://github.com/qmanning/pyxlator.git" },
+  "homepage": "https://qmanning.com/experiments/pyxlator",
+  "devDependencies": { "esbuild": "^0.24.0", "typescript": "^5.6.0" }
+}

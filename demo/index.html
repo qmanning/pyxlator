@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pyxlator demo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root { color-scheme: dark; --bg: #0b0b0c; --panel: #151517; --line: #2a2a2e; --text: #ececee; --muted: #9a9aa2; --yellow: #ffaf43; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; background: var(--bg); color: var(--text); font: 15px/1.5 Archivo, system-ui, sans-serif; display: grid; grid-template-columns: 1fr 300px; }
+  h1, h2, p { text-wrap: pretty; }
+  main { padding: 28px 40px 60px; display: flex; flex-direction: column; align-items: center; gap: 24px; min-width: 0; }
+  header { width: 100%; max-width: 720px; display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
+  header h1 { margin: 0; font-size: 22px; font-weight: 700; }
+  header h1 span { color: var(--yellow); }
+  header a { color: var(--muted); font-size: 13px; }
+  .tabs { display: flex; gap: 4px; padding: 4px; border: 1px solid var(--line); border-radius: 999px; }
+  .tabs button { all: unset; cursor: pointer; padding: 7px 16px; border-radius: 999px; color: var(--muted); font-weight: 500; white-space: nowrap; }
+  .tabs button[aria-selected="true"] { background: var(--text); color: var(--bg); }
+  .stage { width: 100%; max-width: 720px; min-height: 460px; display: grid; place-items: center; }
+  .scene[hidden] { display: none !important; }
+
+  /* inside: a card with its button */
+  .card { width: 380px; padding: 28px; border-radius: 22px; background: #1d1d21; border: 1px solid var(--line); display: flex; flex-direction: column; gap: 10px; }
+  .card h2 { margin: 0; font-size: 20px; }
+  .card p { margin: 0; color: var(--muted); }
+  .card .meta { display: flex; gap: 8px; font-size: 13px; color: var(--muted); }
+  .card .cta { margin-top: 18px; align-self: flex-end; }
+  .btn { all: unset; cursor: pointer; padding: 10px 20px; border-radius: 999px; background: var(--yellow); color: #1a1205; font-weight: 600; white-space: nowrap; }
+  .btn:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+
+  /* outside: a toolbar above a page */
+  .doc { display: flex; flex-direction: column; align-items: center; gap: 14px; }
+  .toolbar { width: 520px; display: flex; justify-content: space-between; align-items: center; padding: 8px 8px 8px 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); color: var(--muted); font-size: 13px; }
+  .page { width: 520px; padding: 36px 40px; background: #fff; color: #1b1b1f; border-radius: 4px; display: flex; flex-direction: column; gap: 6px; font-size: 12px; line-height: 1.45; }
+  .page h3 { margin: 0; font-size: 22px; }
+  .page .role { font-weight: 600; }
+  .page h4 { margin: 14px 0 2px; font-size: 13px; text-transform: uppercase; letter-spacing: .06em; }
+  .page ul { margin: 0; padding-left: 18px; }
+
+  /* row: a toggle */
+  .row { width: 460px; display: flex; align-items: center; gap: 14px; padding: 14px 14px 14px 20px; border-radius: 26px; background: #1d1d21; border: 1px solid var(--line); }
+  .row .what { flex: 1; min-width: 0; }
+  .row .what b { display: block; }
+  .row .what small { color: var(--muted); }
+  .row .btn.leave { background: #33ccff; color: #04222c; }
+
+  .actions { display: flex; gap: 10px; align-items: center; color: var(--muted); font-size: 13px; }
+  .ghost { all: unset; cursor: pointer; padding: 8px 16px; border-radius: 999px; border: 1px solid var(--line); color: var(--text); }
+
+  aside { border-left: 1px solid var(--line); background: var(--panel); padding: 22px 20px; display: flex; flex-direction: column; gap: 14px; overflow-y: auto; max-height: 100vh; position: sticky; top: 0; }
+  aside h2 { margin: 0 0 4px; font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+  label.s { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; font-size: 13px; }
+  label.s output { color: var(--muted); font-variant-numeric: tabular-nums; }
+  label.s input { grid-column: 1 / -1; width: 100%; accent-color: var(--yellow); }
+  .swatches { display: flex; gap: 8px; }
+  .swatches input { width: 44px; height: 32px; padding: 0; border: 1px solid var(--line); border-radius: 8px; background: none; cursor: pointer; }
+  .check { display: flex; gap: 8px; align-items: center; font-size: 13px; }
+  .sep { height: 1px; background: var(--line); margin: 4px 0; }
+  footer { color: var(--muted); font-size: 12px; margin-top: auto; padding-top: 30px; }
+  footer a { color: var(--muted); }
+  @media (max-width: 900px) { body { grid-template-columns: 1fr; } aside { position: static; max-height: none; border-left: 0; border-top: 1px solid var(--line); } .card, .toolbar, .page, .row { width: min(100%, 520px); } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1><span>Pyxlator</span></h1>
+    <a href="https://github.com/qmanning/pyxlator">Source on GitHub</a>
+  </header>
+  <div class="tabs" role="tablist" aria-label="Layout">
+    <button role="tab" data-scene="inside" aria-selected="true">Inside a card</button>
+    <button role="tab" data-scene="outside" aria-selected="false">Above a page</button>
+    <button role="tab" data-scene="row" aria-selected="false">On a toggle</button>
+  </div>
+
+  <div class="stage">
+    <section class="scene" id="inside">
+      <div class="card" id="card"></div>
+    </section>
+
+    <section class="scene doc" id="outside" hidden>
+      <div class="toolbar"><span>Mara Quill, Resume</span><button class="btn" id="exportBtn">Export PDF</button></div>
+      <article class="page" id="page">
+        <h3>Mara Quill</h3>
+        <div class="role">Product Designer · Portland, Oregon</div>
+        <p>I like problems that don't have an obvious screen at the end of them. Give me a bus network, a warehouse full of robots, or a support queue nobody wants to own.</p>
+        <h4>Experience</h4>
+        <div class="role">Staff Product Designer, Halcyon Transit · 2022 to now</div>
+        <ul><li>Cut fare-purchase time in the rider app from 94 seconds to 31.</li><li>Rode 60+ routes with operators before drawing a single screen.</li><li>Built the design system riders and operators now share.</li></ul>
+        <div class="role">Senior Product Designer, Northwind Labs · 2018 to 2022</div>
+        <ul><li>Designed the fleet dashboard that let one person watch forty robots.</li><li>Ran the research review that kept decisions from going missing.</li></ul>
+        <h4>Education</h4>
+        <div>BFA, Interaction Design</div>
+      </article>
+    </section>
+
+    <section class="scene" id="row" hidden>
+      <div class="row" id="rowEl">
+        <div class="what"><b>Halcyon Transit design crit</b><small id="rowNote">Thursday, 2 pm · 6 going</small></div>
+        <button class="btn" id="rowBtn">Join</button>
+      </div>
+    </section>
+  </div>
+
+  <div class="actions">
+    <button class="ghost" id="replay">Replay</button>
+    <span id="note">Press the button, or Replay</span>
+  </div>
+</main>
+
+<aside aria-label="Settings">
+  <h2>Settings</h2>
+  <div id="sliders"></div>
+  <div class="sep"></div>
+  <h2>Colors</h2>
+  <div class="swatches" id="swatches"></div>
+  <label class="check"><input type="checkbox" id="relight" checked> Adjust colors to read on the background</label>
+  <div class="sep"></div>
+  <label class="check"><input type="checkbox" id="hold"> Hold the dome for 2 s (slow work)</label>
+  <label class="check"><input type="checkbox" id="reduced"> Reduced motion</label>
+  <div class="actions"><button class="ghost" id="copy">Copy settings</button><button class="ghost" id="reset">Reset</button></div>
+  <footer>Made by <a href="https://qmanning.com">Q Manning</a>. MIT. <a href="https://github.com/qmanning/pyxlator">GitHub</a></footer>
+</aside>
+
+<script type="module">
+import { pyxlate, PYX_DEFAULTS, PYX_COLORS } from "../dist/pyxlator.js";
+
+const $ = (id) => document.getElementById(id);
+const KEY = "pyxlator-demo-v1";
+const SLIDERS = [
+  ["durationMs", "Duration", 600, 4000, 50, "ms"], ["pull", "Pull", 0, 1, 0.01], ["bend", "Bend", 0, 1, 0.01],
+  ["cellPx", "Halftone cell", 2, 16, 0.5, "px"], ["intensity", "Intensity", 0.3, 1.5, 0.05], ["spread", "Spread", 0, 1, 0.01],
+  ["aberrationPx", "Chromatic echoes", 0, 16, 0.5, "px"], ["glitch", "Glitch", 0, 1, 0.01], ["tingle", "Edge tingle", 0, 1, 0.01],
+];
+const fresh = () => ({ ...PYX_DEFAULTS, colors: [...PYX_COLORS], relight: true, hold: false, reduced: false, scene: "inside" });
+let S = { ...fresh(), ...(JSON.parse(localStorage.getItem(KEY) || "null") || {}) };
+const save = () => localStorage.setItem(KEY, JSON.stringify(S));
+
+/* ---- controls ---- */
+function renderControls() {
+  $("sliders").innerHTML = SLIDERS.map(([k, name, min, max, step, unit = ""]) =>
+    `<label class="s">${name}<output id="o-${k}">${S[k]}${unit}</output><input type="range" id="i-${k}" min="${min}" max="${max}" step="${step}" value="${S[k]}"></label>`).join("");
+  SLIDERS.forEach(([k, , , , , unit = ""]) => $(`i-${k}`).addEventListener("input", (e) => { S[k] = +e.target.value; $(`o-${k}`).textContent = S[k] + unit; save(); }));
+  $("swatches").innerHTML = S.colors.map((c, i) => `<input type="color" value="${c.toLowerCase()}" data-i="${i}" aria-label="Color ${i + 1}">`).join("");
+  $("swatches").querySelectorAll("input").forEach((el) => el.addEventListener("input", (e) => { S.colors[+e.target.dataset.i] = e.target.value.toUpperCase(); save(); }));
+  $("relight").checked = S.relight; $("hold").checked = S.hold; $("reduced").checked = S.reduced;
+}
+for (const k of ["relight", "hold", "reduced"]) $(k).addEventListener("change", (e) => { S[k] = e.target.checked; save(); });
+$("reset").onclick = () => { S = { ...fresh(), scene: S.scene }; save(); renderControls(); };
+$("copy").onclick = async () => {
+  const out = Object.fromEntries(SLIDERS.map(([k]) => [k, S[k]])); out.colors = S.colors; out.relight = S.relight;
+  await navigator.clipboard.writeText(JSON.stringify(out, null, 2)); $("copy").textContent = "Copied"; setTimeout(() => ($("copy").textContent = "Copy settings"), 1400);
+};
+const options = () => ({ ...Object.fromEntries(SLIDERS.map(([k]) => [k, S[k]])), colors: S.colors, relight: S.relight, reducedMotion: S.reduced || undefined });
+
+/* ---- the three scenes ---- */
+const CARD_BEFORE = `<h2>Export your resume</h2><p>Mara Quill, Product Designer. One page, US Letter.</p><div class="meta"><span>Halcyon Transit</span><span>·</span><span>Edited 2 min ago</span></div><button class="btn cta" id="cardBtn">Export PDF</button>`;
+const CARD_AFTER = `<h2>Saved!</h2><p>Mara-Quill-Resume.pdf is in your Downloads.</p><div class="meta"><span>1 page</span><span>·</span><span>184 KB</span></div><button class="btn cta" id="cardBtn">Open file</button>`;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let busy = false;
+
+function cardReset() { $("card").innerHTML = CARD_BEFORE; $("cardBtn").onclick = playCard; }
+async function playCard() {
+  if (busy) return; busy = true; note("Playing");
+  const fx = pyxlate($("card"), { ...options(), button: $("cardBtn") });
+  const run = fx.play({ hold: S.hold, swap: () => { $("card").innerHTML = CARD_AFTER; } });
+  if (S.hold) { await sleep(2000); run.release(); }
+  await run; busy = false; note("Done. Replay to see it again");
+}
+
+async function playPage() {
+  if (busy) return; busy = true; note(S.hold ? "Writing the file (held)" : "Playing");
+  const fx = pyxlate($("page"), { ...options(), button: $("exportBtn") });
+  const run = fx.play({ hold: true });   // an export: the dome holds until the file exists
+  await sleep(S.hold ? 2000 : 300); run.release();
+  await run; busy = false; note("Saved. Replay to see it again");
+}
+$("exportBtn").onclick = playPage;
+
+let joined = false;
+function rowSet(j) { joined = j; $("rowBtn").textContent = j ? "Leave" : "Join"; $("rowBtn").classList.toggle("leave", j); $("rowNote").textContent = j ? "Thursday, 2 pm · You and 6 others" : "Thursday, 2 pm · 6 going"; }
+async function playRow() {
+  if (busy) return; busy = true; note("Playing");
+  const fx = pyxlate($("rowEl"), { ...options(), button: $("rowBtn"), side: "right" });
+  const run = fx.play({ hold: S.hold, swap: () => rowSet(!joined) });
+  if (S.hold) { await sleep(2000); run.release(); }
+  await run; busy = false; note(`Done. Press ${joined ? "Leave" : "Join"} to play it back`);
+}
+$("rowBtn").onclick = playRow;
+
+/* ---- tabs, replay ---- */
+const note = (t) => ($("note").textContent = t);
+function setScene(k) {
+  S.scene = k; save();
+  document.querySelectorAll(".tabs button").forEach((b) => b.setAttribute("aria-selected", b.dataset.scene === k));
+  for (const id of ["inside", "outside", "row"]) $(id).hidden = id !== k;
+  cardReset(); note("Press the button, or Replay");
+}
+document.querySelectorAll(".tabs button").forEach((b) => (b.onclick = () => !busy && setScene(b.dataset.scene)));
+$("replay").onclick = () => { if (busy) return; if (S.scene === "inside") { cardReset(); playCard(); } else if (S.scene === "outside") playPage(); else playRow(); };
+
+renderControls(); setScene(S.scene);
+window.__pyx = { S, playCard, playPage, playRow };
+</script>
+</body>
+</html>

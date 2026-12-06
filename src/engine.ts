@@ -1,0 +1,338 @@
+// src/engine.ts: the Pyxlator engine (canvas, no dependencies). The same file runs in IcedCoffee's export (src/pyxlator.ts there),
+// so a fix lands in both. Most people want pyxlate() in ./pyxlate.ts instead; this is the frame-by-frame layer under it.
+//
+// Tuned live in a lab, Dec 2026. One run, as fractions u of its duration:
+//   0.00-0.10  press      the button turns to a halftone of its own color
+//   0.02-0.26  pull in    the content smears toward the button: rainbow echoes on that side, rows lean, it stretches; a sparse
+//                         halftone band rises along the edge nearest the button
+//   0.26-0.36  snap       the content springs back as the band bursts
+//   0.23-0.37  burst      a FILLED dome shoots out of that edge (quartic ease out) to the far edge: concentric rings, warm at the front
+//   0.37       hold       (the app's export: the dome holds here, shimmering, until the file is written: HOLD_AT)
+//   0.37-0.56  clear      the dome clears from the button's side out, revealing what's under it; edges and corners keep their dots
+//   0.42-1.00  tingle     the dots left sparkle, a dotted outline runs round the edge, and every dot winks out on its own until none are left
+// Written for canvas + requestAnimationFrame. No dependencies.
+
+/** what to tune (the lab's Copy settings gives these names) */
+export interface PyxSettings {
+    durationMs: number;
+    /** 0..1: how hard the content is pulled toward the button */ pull: number;
+    /** 0..1: the dome's shape (narrower) and how far rows lean */ bend: number;
+    /** halftone cell, css px */ cellPx: number;
+    /** 0..1.5: dot density */ intensity: number;
+    /** 0..1: the dome front's width */ spread: number;
+    /** chromatic echoes' spacing, css px */ aberrationPx: number;
+    /** 0..1 */ glitch: number;
+    /** 0..1: the edge sparkle at the end */ tingle: number;
+}
+/** IcedCoffee's export (Q, Dec 5: the lab's "button outside target", the Composer's toolbar above the page) */
+export const PYX_ICEDCOFFEE: PyxSettings = { durationMs: 1850, pull: 1, bend: 0.6, cellPx: 6, intensity: 1.5, spread: 0.5, aberrationPx: 10.5, glitch: 0.65, tingle: 1 };
+/** the dome is full here: a run that waits (an export not written yet) holds at this u */
+export const HOLD_AT = 0.37;
+/** from here on, what was under the effect shows through everywhere */
+export const REVEAL_DONE = 0.56;
+
+/* ---- small math ---- */
+const clamp = (x: number, a = 0, b = 1) => Math.max(a, Math.min(b, x));
+export const seg = (u: number, a: number, b: number) => clamp((u - a) / (b - a));
+const smooth = (x: number) => x * x * (3 - 2 * x);
+/** a damped spring from 0 to 1 over t in 0..1 (a touch of overshoot, settled by the end) */
+function spring(t: number, w = 8.5, z = 0.72) {
+    if (t <= 0) return 0; if (t >= 1) return 1;
+    const wd = w * Math.sqrt(1 - z * z);
+    return 1 - Math.exp(-z * w * t) * (Math.cos(wd * t) + ((z * w) / wd) * Math.sin(wd * t));
+}
+export const hash = (x: number, y: number, s: number) => { let h = (x * 374761393 + y * 668265263 + s * 2147483647) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+const BAYER8 = [[0, 32, 8, 40, 2, 34, 10, 42], [48, 16, 56, 24, 50, 18, 58, 26], [12, 44, 4, 36, 14, 46, 6, 38], [60, 28, 52, 20, 62, 30, 54, 22],
+    [3, 35, 11, 43, 1, 33, 9, 41], [51, 19, 59, 27, 49, 17, 57, 25], [15, 47, 7, 39, 13, 45, 5, 37], [63, 31, 55, 23, 61, 29, 53, 21]].map((r) => r.map((v) => (v + 0.5) / 64));
+
+/* ---- colors ---- */
+export type RGB = [number, number, number];
+export function parseColor(c: string | null | undefined): string | null {
+    if (!c) return null;
+    const s = c.trim();
+    let m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(s);
+    if (m) { const h = m[1].length === 3 ? [...m[1]].map((x) => x + x).join("") : m[1]; return "#" + h.toUpperCase(); }
+    m = /^rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)(?:[\s,/]+([\d.]+%?))?\s*\)$/i.exec(s);
+    if (m) {
+        const a = m[4] === undefined ? 1 : m[4].endsWith("%") ? parseFloat(m[4]) / 100 : parseFloat(m[4]);
+        if (a < 0.5) return null;   // a see-through color isn't one the bloom can use
+        return rgb2hex([+m[1] / 255, +m[2] / 255, +m[3] / 255]);
+    }
+    return null;
+}
+const hex2rgb = (h: string): RGB => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255) as RGB;
+const rgb2hex = (c: RGB) => "#" + c.map((v) => Math.round(clamp(v) * 255).toString(16).padStart(2, "0")).join("").toUpperCase();
+function rgb2hsl([r, g, b]: RGB): RGB {
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2;
+    if (mx === mn) return [0, 0, l];
+    const d = mx - mn, s = l > 0.5 ? d / (2 - mx - mn) : d / (mx + mn);
+    const h = mx === r ? (g - b) / d + (g < b ? 6 : 0) : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    return [h * 60, s, l];
+}
+function hsl2rgb([h, s, l]: RGB): RGB {
+    const k = (n: number) => (n + h / 30) % 12, a = s * Math.min(l, 1 - l);
+    const f = (n: number) => l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)));
+    return [f(0), f(8), f(4)];
+}
+const lum = (hex: string) => { const [r, g, b] = hex2rgb(hex).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+export const contrast = (a: string, b: string) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+/** grays, near-blacks and creams: no useful complement, so they sit the bloom out */
+export function isNeutral(hex: string) { const c = hex2rgb(hex), [, , l] = rgb2hsl(c); return Math.max(...c) - Math.min(...c) < 0.12 || l < 0.14 || l > 0.94; }
+export const complement = (hex: string) => { const [h, s, l] = rgb2hsl(hex2rgb(hex)); return rgb2hex(hsl2rgb([(h + 180) % 360, s, l])); };
+const hueOf = (hex: string) => rgb2hsl(hex2rgb(hex))[0];
+const sameish = (a: string, b: string) => { const [h1, , l1] = rgb2hsl(hex2rgb(a)), [h2, , l2] = rgb2hsl(hex2rgb(b)); const dh = Math.min(Math.abs(h1 - h2), 360 - Math.abs(h1 - h2)); return dh < 10 && Math.abs(l1 - l2) < 0.12; };
+/** lightened (on a dark surface) or darkened (on a light one) until it reads: 4.5:1 on dark, 2.6:1 on light; grays stay gray */
+export function relight(hex: string, surface: string): string {
+    const dark = lum(surface) < 0.25;
+    let [h, s, l] = rgb2hsl(hex2rgb(hex)), out = hex;
+    for (let i = 0; i < 40 && contrast(out, surface) < (dark ? 4.5 : 2.6); i++) {
+        l = dark ? Math.min(0.92, l + 0.025) : Math.max(0.08, l - 0.025); s = s > 0.08 ? Math.max(s, 0.45) : s;
+        out = rgb2hex(hsl2rgb([h, s, l]));
+    }
+    return out;
+}
+/** the bloom's colors from a theme, as the lab's "From the theme" makes them: the theme's chromatic colors (the first, its accent,
+ *  counts twice) each with its complement, then the brand's own colors that aren't already there; neutrals skipped; re-lit for
+ *  `surface`; hue-sorted so the rings read as one rainbow */
+export function themeBloom(themeColors: (string | null | undefined)[], brand: (string | null | undefined)[], surface: string, complements = true): string[] {
+    const chromatic: string[] = [];
+    for (const c0 of themeColors) { const c = parseColor(c0); if (!c || isNeutral(c) || chromatic.some((x) => sameish(x, c))) continue; chromatic.push(c); }
+    const list: string[] = [];
+    chromatic.forEach((c, i) => { list.push(c); if (i === 0) list.push(c); if (complements) list.push(complement(c)); });
+    for (const c0 of brand) { const c = parseColor(c0); if (c && !isNeutral(c) && !list.some((x) => sameish(x, c))) list.push(c); }
+    if (!list.length) list.push("#FFAF43");
+    const surf = parseColor(surface) || "#FFFFFF";
+    return list.map((c) => relight(c, surf)).sort((a, b) => hueOf(a) - hueOf(b));
+}
+
+/* ---- the timeline of a run that may wait ---- */
+/** u (0..1) at `at` ms since the start, when the work was done at `readyAt` (null: not yet). It plays to HOLD_AT, holds there while
+ *  it waits, then plays on from the moment the work is done. Never a jump */
+export function pyxU(at: number, readyAt: number | null, durationMs: number): number {
+    const holdStart = HOLD_AT * durationMs;
+    if (at <= holdStart) return Math.max(0, at) / durationMs;
+    if (readyAt == null) return HOLD_AT;
+    const resume = Math.max(holdStart, readyAt);
+    return at <= resume ? HOLD_AT : Math.min(1, HOLD_AT + (at - resume) / durationMs);
+}
+/** when the run ends (null while the work isn't done) */
+export function pyxDoneAt(readyAt: number | null, durationMs: number): number | null {
+    return readyAt == null ? null : Math.max(HOLD_AT * durationMs, readyAt) + (1 - HOLD_AT) * durationMs;
+}
+
+/* ---- the button ---- */
+/** the button's own halftone at u: `on` while it's dots; `v` 0..1 the dots' size (it opens up on the press, thins while the
+ *  content is pulled, and fills back in after the burst) */
+export function pyxButton(u: number): { on: boolean; v: number } {
+    const ht = seg(u, 0, 0.1), gone = smooth(seg(u, 0.1, 0.26)), back = smooth(seg(u, 0.3, 0.38));
+    return { on: u > 0.005 && u < 0.38, v: clamp((1 - 0.55 * ht) * (1 - gone * 0.6) + back) };
+}
+
+/* ---- geometry ---- */
+export type PyxSide = "top" | "bottom" | "left" | "right";
+export interface PyxRect { x: number; y: number; w: number; h: number }
+export interface PyxOrigin { side: PyxSide; nx: number; ny: number; ox: number; oy: number }
+/** which side of `T` the point `b` (the button's center) is on, as that edge's inward normal and where on the edge the dome starts */
+export function pyxSide(T: PyxRect, b: { x: number; y: number }, force?: PyxSide): PyxOrigin {
+    let side: PyxSide;
+    if (force) side = force;
+    else if (b.y < T.y) side = "top"; else if (b.y > T.y + T.h) side = "bottom"; else if (b.x < T.x) side = "left"; else if (b.x > T.x + T.w) side = "right";
+    else { const ds: Record<PyxSide, number> = { top: b.y - T.y, bottom: T.y + T.h - b.y, left: b.x - T.x, right: T.x + T.w - b.x }; side = (Object.keys(ds) as PyxSide[]).reduce((a, c) => (ds[a] <= ds[c] ? a : c)); }
+    const cx = clamp(b.x, T.x, T.x + T.w), cy = clamp(b.y, T.y, T.y + T.h);
+    return ({
+        top: { side, nx: 0, ny: 1, ox: cx, oy: T.y }, bottom: { side, nx: 0, ny: -1, ox: cx, oy: T.y + T.h },
+        left: { side, nx: 1, ny: 0, ox: T.x, oy: cy }, right: { side, nx: -1, ny: 0, ox: T.x + T.w, oy: cy },
+    } as Record<PyxSide, PyxOrigin>)[side];
+}
+/** the target's cell grid: per cell its depth from the button's edge, its distance along it, its dome distance, its distance in from
+ *  the target's (rounded) edge and from the nearest corner, two dither thresholds and a random */
+export interface PyxGrid {
+    T: PyxRect; o: PyxOrigin; cell: number; cols: number; rows: number; n: number; depthMax: number; maxD: number; maxLat: number; diag: number;
+    depth: Float32Array; lat: Float32Array; d: Float32Array; e: Float32Array; corner: Float32Array; bay: Float32Array; bay2: Float32Array; rnd: Float32Array; inside: Uint8Array;
+}
+export function pyxGrid(T: PyxRect, o: PyxOrigin, s: Pick<PyxSettings, "cellPx" | "bend">, radius = 0): PyxGrid {
+    const cell = Math.max(1, s.cellPx), K = 0.7 + 0.9 * s.bend, cols = Math.max(1, Math.ceil(T.w / cell)), rows = Math.max(1, Math.ceil(T.h / cell)), n = cols * rows;
+    const g: PyxGrid = { T, o, cell, cols, rows, n, depthMax: o.nx ? T.w : T.h, maxD: 0, maxLat: 1, diag: Math.hypot(T.w, T.h),
+        depth: new Float32Array(n), lat: new Float32Array(n), d: new Float32Array(n), e: new Float32Array(n), corner: new Float32Array(n),
+        bay: new Float32Array(n), bay2: new Float32Array(n), rnd: new Float32Array(n), inside: new Uint8Array(n) };
+    const r = Math.min(radius, T.w / 2, T.h / 2);
+    for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+        const k = j * cols + i, lx = (i + 0.5) * cell, ly = (j + 0.5) * cell, px = T.x + lx - o.ox, py = T.y + ly - o.oy;
+        g.depth[k] = px * o.nx + py * o.ny;
+        g.lat[k] = Math.abs(-px * o.ny + py * o.nx);
+        g.d[k] = Math.hypot(g.depth[k], g.lat[k] * K);
+        const qx = Math.abs(lx - T.w / 2) - (T.w / 2 - r), qy = Math.abs(ly - T.h / 2) - (T.h / 2 - r);
+        const sd = Math.min(Math.max(qx, qy), 0) + Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) - r;
+        g.e[k] = -sd; g.inside[k] = sd < 0 ? 1 : 0;
+        g.corner[k] = Math.min(Math.hypot(lx, ly), Math.hypot(T.w - lx, ly), Math.hypot(lx, T.h - ly), Math.hypot(T.w - lx, T.h - ly));
+        g.bay[k] = BAYER8[j & 7][i & 7]; g.bay2[k] = BAYER8[(j + 3) & 7][(i + 5) & 7]; g.rnd[k] = hash(i, j, 7);
+        if (g.inside[k]) { g.maxD = Math.max(g.maxD, g.d[k]); g.maxLat = Math.max(g.maxLat, g.lat[k]); }
+    }
+    g.maxD = Math.max(1, g.maxD);
+    return g;
+}
+
+/* ---- what was there before, as pictures (the page doesn't move: its picture does) ---- */
+export interface PyxBefore {
+    /** the content, as it looked when the run began, sized to the target's box (`box`, the same units as the grid) */
+    image: CanvasImageSource; box: PyxRect;
+    /** the content's ink (its dark parts) in each echo color, the same size as `image` */ echoes: CanvasImageSource[];
+}
+/** `image`'s ink in each of `colors` (alpha from how much darker than `paper` each pixel is), made once per run */
+export function pyxInk(image: HTMLCanvasElement, paper: string, colors: string[]): HTMLCanvasElement[] {
+    const w = image.width, h = image.height, src = image.getContext("2d")?.getImageData(0, 0, w, h);
+    if (!src) return [];
+    const pl = Math.max(0.05, lum(parseColor(paper) || "#FFFFFF")), a = new Uint8ClampedArray(w * h);
+    for (let i = 0, p = 0; i < a.length; i++, p += 4) {
+        const d = src.data, l = (0.2126 * d[p] + 0.7152 * d[p + 1] + 0.0722 * d[p + 2]) / 255;
+        a[i] = Math.round(clamp(((pl - l * l) / pl) * 1.6) * (d[p + 3] / 255) * 255);
+    }
+    return colors.map((c) => {
+        const cv = document.createElement("canvas"); cv.width = w; cv.height = h;
+        const x = cv.getContext("2d"); if (!x) return cv;
+        const out = x.createImageData(w, h), [r, g, b] = hex2rgb(parseColor(c) || "#FFAF43").map((v) => Math.round(v * 255));
+        for (let i = 0, p = 0; i < a.length; i++, p += 4) { out.data[p] = r; out.data[p + 1] = g; out.data[p + 2] = b; out.data[p + 3] = a[i]; }
+        x.putImageData(out, 0, 0);
+        return cv;
+    });
+}
+
+/* ---- the dome and the reveal ---- */
+/** the dome's front at u: its radius `R` (in the grid's units, from the button's edge) and how soft its front is */
+export function pyxDome(g: PyxGrid, u: number, s: Pick<PyxSettings, "spread">): { R: number; soft: number } {
+    const burst = seg(u, 0.23, HOLD_AT), grow = 1 - (1 - burst) ** 4;
+    return { R: grow * g.maxD * 1.04, soft: (0.1 + 0.25 * s.spread) * g.depthMax };
+}
+/** the reveal at u, one RGBA pixel per cell (`out`: cols x rows x 4): alpha 255 where what's under the effect shows (the dome's middle
+ *  has passed), 0 where the old content stays; `invert` flips it (a mask that keeps the old content) */
+export function pyxReveal(g: PyxGrid, u: number, s: Pick<PyxSettings, "spread">, out: Uint8ClampedArray, invert = false) {
+    const { R, soft } = pyxDome(g, u, s), all = u >= REVEAL_DONE, none = u < 0.23;
+    for (let k = 0; k < g.n; k++) {
+        const on = g.inside[k] && (all || (!none && clamp((R - g.d[k] - soft * 0.5) / (soft * 0.8)) > g.bay2[k]));
+        out[k * 4 + 3] = on !== invert ? 255 : 0;
+    }
+}
+
+/* ---- one frame ---- */
+const dot = (path: Path2D, x: number, y: number, cell: number, v: number) => { const s = Math.max(1, Math.min(cell - 0.6, cell * (0.28 + 0.72 * v))); path.rect(x + (cell - s) / 2, y + (cell - s) / 2, s, s); };
+const bandAt = (ci: number, b: number, n: number) => { const f = (((ci % 1) + 1) % 1) * n, a0 = Math.floor(f); return b < f - a0 ? (a0 + 1) % n : a0; };
+
+/** draws the run at `u` into `ctx` (its units: the grid's), `ms` its wall time (the sparkle's steps follow it, so a held dome keeps
+ *  shimmering). `before` (optional) is what was there: drawn pulled, echoed and leaning, and cut away where the dome has revealed what's
+ *  under it; without it the dots alone play over the live content. `paper` fills behind the picture while it moves. `mask` is a scratch
+ *  canvas the reveal is drawn into (one px per cell) */
+export function drawPyx(ctx: CanvasRenderingContext2D, g: PyxGrid, u: number, ms: number, s: PyxSettings, colors: string[], o: { before?: PyxBefore | null; paper?: string; mask?: HTMLCanvasElement } = {}) {
+    const cell = g.cell, T = g.T, sd = g.o, nB = Math.max(1, colors.length), ring = (f: number) => f * 0.85;
+    // ---- the content, as it was: pulled toward the button (it stretches, its rows lean, echoes trail it), then it springs back ----
+    const pull = seg(u, 0.02, 0.26), pe = 1 - (1 - pull) ** 2, snap = 1 - spring(seg(u, 0.26, 0.36), 9, 0.55);
+    const amt = u < 0.26 ? pe : snap, sm = s.pull * amt;
+    const env2 = smooth(seg(u, 0.34, 0.42)) * (1 - smooth(seg(u, 0.5, 0.8)));
+    const b = o.before;
+    if (b && u < REVEAL_DONE) {
+        const tx = -sd.nx, ty = -sd.ny, step = Math.floor(ms / 45);
+        ctx.save();
+        ctx.beginPath(); ctx.rect(T.x, T.y, T.w, T.h); ctx.clip();
+        ctx.fillStyle = o.paper || "#FFFFFF"; ctx.fillRect(T.x, T.y, T.w, T.h);
+        // stretch toward the button, from the button's edge
+        ctx.translate(sd.ox + tx * 16 * sm, sd.oy + ty * 16 * sm);
+        ctx.scale(sd.nx ? 1 + 0.1 * sm : 1, sd.ny ? 1 + 0.1 * sm : 1);
+        ctx.translate(-sd.ox, -sd.oy);
+        const bx = b.box, horiz = !sd.nx;   // rows run across the button's edge: strips of the picture lean, each its own way
+        const strips = Math.max(1, Math.round((horiz ? bx.h : bx.w) / 22));
+        const drawStrips = (img: CanvasImageSource, dx: number, dy: number, alpha: number, op: GlobalCompositeOperation) => {
+            const iw = (img as HTMLCanvasElement).width || bx.w, ih = (img as HTMLCanvasElement).height || bx.h;   // (the echoes are smaller pictures)
+            ctx.globalAlpha = alpha; ctx.globalCompositeOperation = op;
+            for (let j = 0; j < strips; j++) {
+                const a0 = j / strips, a1 = (j + 1) / strips;
+                const tilt = ((hash(j, 1, 17) - 0.5) * 2 * 6 * s.bend * sm * Math.PI) / 180;
+                const go = hash(j, step, 3) < s.glitch * sm * 0.5, jit = go ? (hash(j, step, 9) - 0.5) * 2 * (3 + 10 * s.glitch) : 0;
+                const sx = horiz ? 0 : a0 * iw, sy = horiz ? a0 * ih : 0, sw = horiz ? iw : (a1 - a0) * iw, sh = horiz ? (a1 - a0) * ih : ih;
+                const x = bx.x + (horiz ? 0 : a0 * bx.w), y = bx.y + (horiz ? a0 * bx.h : 0), w = horiz ? bx.w : (a1 - a0) * bx.w, h = horiz ? (a1 - a0) * bx.h : bx.h;
+                ctx.save();
+                ctx.translate(x + w / 2 + dx + (horiz ? jit : 0), y + h / 2 + dy + (horiz ? 0 : jit)); if (tilt) ctx.rotate(tilt);
+                ctx.drawImage(img, sx, sy, sw, sh, -w / 2, -h / 2, w, h);
+                ctx.restore();
+            }
+        };
+        // the echoes first (the source's stacked rainbow copies on the button's side), then the content multiplied over them, so its
+        // ink stays dark and its paper lets the colors through (as a text-shadow sits behind the text)
+        const ea = amt * (0.4 + s.pull);
+        if (ea > 0.02 && b.echoes.length) {
+            const n = 4;
+            for (let i = n; i >= 1; i--) {
+                const off = i * s.aberrationPx * 0.7 * ea, img = b.echoes[Math.floor(((i - 1) / n) * b.echoes.length) % b.echoes.length];
+                drawStrips(img, tx * off, ty * off, 1, "source-over");
+            }
+            const back = s.aberrationPx * 0.25 * ea;
+            drawStrips(b.echoes[Math.floor(b.echoes.length / 2)], -tx * back, -ty * back, 1, "source-over");
+            drawStrips(b.image, 0, 0, 1, "multiply");
+        } else drawStrips(b.image, 0, 0, 1, "source-over");
+        ctx.restore();
+    }
+
+    // ---- band, dome, reveal, tingle: one pass over the cells ----
+    const bandT = seg(u, 0.03, 0.27), bandH = (0.2 + 0.35 * s.pull) * g.depthMax * smooth(bandT) * (1 - smooth(seg(u, 0.26, 0.34)));
+    const { R, soft } = pyxDome(g, u, s);
+    const clear = smooth(seg(u, HOLD_AT, 0.55)), clearR = clear * g.maxD * 1.15;
+    const tAmp = smooth(seg(u, 0.42, 0.54)) * s.tingle * 1.5, tail = seg(u, 0.5, 0.985);
+    const tStep = Math.floor(ms / 80), flick = Math.floor(ms / 50);
+    const paths = Array.from({ length: nB }, () => new Path2D());
+    const mctx = b && o.mask && u >= 0.23 && u < REVEAL_DONE ? o.mask.getContext("2d") : null;
+    let mimg: ImageData | null = null;
+    if (mctx && o.mask) { if (o.mask.width !== g.cols || o.mask.height !== g.rows) { o.mask.width = g.cols; o.mask.height = g.rows; } mimg = mctx.createImageData(g.cols, g.rows); pyxReveal(g, u, s, mimg.data); }
+    for (let k = 0; k < g.n; k++) {
+        if (!g.inside[k]) continue;
+        const x = T.x + (k % g.cols) * cell, y = T.y + Math.floor(k / g.cols) * cell, into = R - g.d[k];
+        let v = 0, ci = 0;
+        if (bandH > 0.5) {   // the band along the button's edge: densest at the edge, a rainbow fringe on top
+            const top = bandH * (1 - 0.22 * (g.lat[k] / g.maxLat) ** 2), f = g.depth[k] / top;
+            if (f < 1.15) {
+                v = Math.max(0, 1 - f) ** 1.2 * 0.62 + Math.max(0, 0.24 * (1 - Math.abs(f - 0.9) * 5));
+                if (s.glitch && hash(k, flick, 5) < 0.12 * s.glitch) v *= 0.3;
+                ci = ring(clamp((1.1 - f) / 0.8)) + g.rnd[k] * 0.05;
+            }
+        }
+        if (R > 0 && into > 0) {   // the dome: filled rings, warm at the front; it clears from the button's side out, edges last
+            const f = g.d[k] / R, front = 0.88 * Math.exp(-((into / soft - 0.45) ** 2) * 2), body = (0.4 + 0.25 * s.spread) * (0.45 + 0.55 * f);
+            let dv = Math.max(front, body);
+            const keep = Math.min(1, Math.exp(-g.e[k] / (8 * cell)) * (1 + Math.exp(-g.corner[k] / (12 * cell))));
+            if (clear > 0) dv *= Math.max(clamp((g.d[k] - clearR) / soft), keep * (1 - clear * 0.5));
+            if (s.glitch) dv += (hash(k, flick, 7) - 0.5) * 0.25 * s.glitch * Math.max(env2, u >= HOLD_AT && clear === 0 ? 0.6 : 0);
+            if (dv > v) { v = dv; ci = ring(clamp(1 - f)) + g.rnd[k] * 0.05; }
+        }
+        if (tAmp > 0) {   // the edges and corners sparkle, plus a dotted outline
+            const edge = Math.exp(-g.e[k] / (3 * cell)) * (0.7 + 1.4 * Math.exp(-g.corner[k] / (14 * cell)));
+            const tv = edge * tAmp * (0.5 + 0.5 * hash(k, tStep, 13));
+            const outline = g.e[k] < cell * 1.1 && (k + Math.floor(k / g.cols)) & 1 ? tAmp * 0.9 : 0;
+            const best = Math.max(tv, outline);
+            if (best > v) { v = best; ci = hash(k, 1, 19) * 0.3 + g.corner[k] / g.diag + u * 0.5; }
+        }
+        if (tail > 0 && v > 0) {   // every dot left winks out at its own moment, blinking as it goes: never a sudden stop
+            const life = 0.06 + 0.94 * hash(k, 0, 29) ** 1.5;
+            if (tail >= life) continue;
+            const left = (life - tail) / life;
+            if (left < 0.4 && hash(k, tStep, 31) < 0.5 * (1 - left / 0.4) + 0.15) continue;
+            v *= 0.6 + 0.4 * Math.min(1, left / 0.4);
+        }
+        v *= s.intensity;
+        if (v < 0.14 || v <= g.bay[k] * 0.55) continue;
+        dot(paths[bandAt(ci, g.bay2[k], nB)], x, y, cell, Math.min(1, v));
+    }
+    // the reveal: what's under the effect shows where the dome has passed (the picture of the old content is cut away there)
+    if (mctx && mimg && o.mask) {
+        mctx.putImageData(mimg, 0, 0);
+        ctx.save(); ctx.globalCompositeOperation = "destination-out"; ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(o.mask, 0, 0, g.cols, g.rows, T.x, T.y, g.cols * cell, g.rows * cell);
+        ctx.restore();
+    }
+    colors.forEach((c, i) => { ctx.fillStyle = c; ctx.fill(paths[i]); });
+}
+
+/** reduced motion: nothing moves. A soft accent edge comes and goes over `T` while it runs (`p` 0..1) */
+export function drawPyxCalm(ctx: CanvasRenderingContext2D, T: PyxRect, p: number, accent: string) {
+    const a = Math.sin(Math.PI * clamp(p));
+    if (a <= 0.01) return;
+    ctx.save(); ctx.globalAlpha = 0.7 * a; ctx.strokeStyle = accent; ctx.lineWidth = 1.5;
+    ctx.strokeRect(T.x + 0.75, T.y + 0.75, T.w - 1.5, T.h - 1.5);
+    ctx.restore();
+}
