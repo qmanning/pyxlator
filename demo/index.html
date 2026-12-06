@@ -64,6 +64,10 @@
   .s .num:hover { border-color: var(--line); }
   .s .num:focus { border-color: var(--yellow); background: var(--bg); }
   .s .num::-webkit-inner-spin-button, .s .num::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+  .seg { flex: none; }
+  .seg button { flex: 1; text-align: center; }
+  .pane { display: flex; flex-direction: column; gap: 14px; }
+  .pane[hidden] { display: none; }
   .swatches { display: flex; gap: 8px; }
   .swatches input { width: 44px; height: 32px; padding: 0; border: 1px solid var(--line); border-radius: 8px; background: none; cursor: pointer; }
   .check { display: flex; gap: 8px; align-items: center; font-size: 13px; }
@@ -119,13 +123,16 @@
   </div>
 </main>
 
-<aside aria-label="Settings">
-  <h2>Settings</h2>
-  <div id="sliders"></div>
-  <div class="sep"></div>
-  <h2>Colors</h2>
-  <div class="swatches" id="swatches"></div>
-  <label class="check"><input type="checkbox" id="relight" checked> Adjust colors to read on the background</label>
+<aside aria-label="Settings and colors">
+  <div class="tabs seg" role="tablist" aria-label="Show">
+    <button role="tab" id="t-settings" aria-controls="p-settings" aria-selected="true">Settings</button>
+    <button role="tab" id="t-colors" aria-controls="p-colors" aria-selected="false" tabindex="-1">Colors</button>
+  </div>
+  <div class="pane" id="p-settings" role="tabpanel" aria-labelledby="t-settings"><div id="sliders"></div></div>
+  <div class="pane" id="p-colors" role="tabpanel" aria-labelledby="t-colors" hidden>
+    <div class="swatches" id="swatches"></div>
+    <label class="check"><input type="checkbox" id="relight" checked> Adjust colors to read on the background</label>
+  </div>
   <div class="sep"></div>
   <label class="check"><input type="checkbox" id="hold"> Hold the dome for 2 s (slow work)</label>
   <label class="check"><input type="checkbox" id="reduced"> Reduced motion</label>
@@ -134,6 +141,18 @@
 </aside>
 
 <script type="module">
+// Settings | Colors: one pane at a time (arrow keys move between the two)
+{
+    const tabs = [...document.querySelectorAll(".seg [role=tab]")];
+    const pick = (t) => tabs.forEach((b) => {
+        const on = b === t; b.setAttribute("aria-selected", String(on)); b.tabIndex = on ? 0 : -1;
+        document.getElementById(b.getAttribute("aria-controls")).hidden = !on;
+    });
+    tabs.forEach((b, i) => {
+        b.addEventListener("click", () => pick(b));
+        b.addEventListener("keydown", (e) => { if (e.key === "ArrowRight" || e.key === "ArrowLeft") { const n = tabs[(i + 1) % 2]; pick(n); n.focus(); e.preventDefault(); } });
+    });
+}
 import { pyxlate, PYX_DEFAULTS, PYX_COLORS } from "../dist/pyxlator.js";
 
 const $ = (id) => document.getElementById(id);
@@ -217,11 +236,11 @@ $("rowBtn").onclick = playRow;
 const note = (t) => ($("note").textContent = t);
 function setScene(k) {
   S.scene = k; save();
-  document.querySelectorAll(".tabs button").forEach((b) => b.setAttribute("aria-selected", b.dataset.scene === k));
+  document.querySelectorAll(".tabs button[data-scene]").forEach((b) => b.setAttribute("aria-selected", b.dataset.scene === k));
   for (const id of ["inside", "outside", "row"]) $(id).hidden = id !== k;
   cardReset(); note("Press the button");
 }
-document.querySelectorAll(".tabs button").forEach((b) => (b.onclick = () => !busy && setScene(b.dataset.scene)));
+document.querySelectorAll(".tabs button[data-scene]").forEach((b) => (b.onclick = () => !busy && setScene(b.dataset.scene)));
 
 renderControls(); setScene(S.scene);
 window.__pyx = { S, playCard, playPage, playRow };
