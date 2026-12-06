@@ -367,8 +367,8 @@ export function drawPyx(ctx: CanvasRenderingContext2D, g: PyxGrid, u: number, ms
 
 /** a standing glow of dots for a hover that hasn't pressed anything yet. `at` is the button's center (the grid's units); `hole`
  *  (the button's box) is left clear so the button stays on top.
- *  With `from` (the pointer) the dots stream level into the button from the pointer's side (straight across, they never turn
- *  to follow it), thickest at the button; without it they gather round the button. `amount` 0..1: at 0 nothing; as it rises there are more of them, bigger.
+ *  With `from` (a hover is on: the pointer) the dots stream level into the button from both sides, mirrored at it (straight
+ *  across, they never turn to follow the pointer), thickest at the button; without it they gather round the button. `amount` 0..1: at 0 nothing; as it rises there are more of them, bigger.
  *  Warm by the button, cool further out. They move with `ms`, so a held hover stays alive */
 export function drawPyxGlow(ctx: CanvasRenderingContext2D, g: PyxGrid, amount: number, ms: number, s: PyxSettings, colors: string[], at: { x: number; y: number }, from?: { x: number; y: number } | null, hole?: { x: number; y: number; w: number; h: number; r: number } | null) {
     if (amount <= 0.005) return;
@@ -384,14 +384,11 @@ export function drawPyxGlow(ctx: CanvasRenderingContext2D, g: PyxGrid, amount: n
         }
         let v: number, f: number;
         if (from) {
-            // a stream from the pointer's direction into the button: it reaches further back toward the pointer (and fills in) as
-            // the amount rises. t runs 0 at its far end to 1 at the button; q is how far off its line
-            // straight across, never turning: it comes in level from the pointer's side (left of the button: left to right)
-            const px = from.x < at.x ? -1 : 1, py = 0, pl = 1;
-            const len = Math.max(3 * cell, (0.15 + 0.8 * amount) * Math.max(T.w, T.h)), sx = at.x + (px / pl) * len, sy = at.y + (py / pl) * len;
-            const dx = at.x - sx, dy = at.y - sy;
-            const t = ((cx - sx) * dx + (cy - sy) * dy) / (len * len), q = Math.abs((cx - sx) * dy - (cy - sy) * dx) / len;
-            const W = Math.max(2 * cell, (0.35 + 0.65 * amount) * T.h * 0.6), along = t < 0 ? Math.exp(-(((t * len) / (3 * cell)) ** 2)) : t > 1 ? Math.exp(-((((t - 1) * len) / (2.5 * cell)) ** 2)) : 1;
+            // level streams into the button from both sides, mirrored at it: they reach further out (and fill in) as the amount
+            // rises. t runs 0 at a stream's far end to 1 at the button; q is how far off the button's line
+            const len = Math.max(3 * cell, (0.15 + 0.8 * amount) * Math.max(T.w, T.h)), ax = Math.abs(cx - at.x), q = Math.abs(cy - at.y);
+            const t = 1 - ax / len, W = Math.max(2 * cell, (0.35 + 0.65 * amount) * T.h * 0.6);
+            const along = t < 0 ? Math.exp(-(((t * len) / (3 * cell)) ** 2)) : 1;
             const flow = 0.8 + 0.2 * Math.sin((t * len) / (3 * cell) - ms / 90);   // ripples running toward the button
             v = (0.35 + 0.9 * amount) * (0.25 + 0.75 * clamp(t) ** 1.3) * along * Math.exp(-((q / W) ** 2)) * flow * (0.85 + 0.3 * hash(k, step, 61));
             f = 1 - clamp(t);

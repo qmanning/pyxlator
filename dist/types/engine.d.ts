@@ -126,8 +126,8 @@ export declare function drawPyx(ctx: CanvasRenderingContext2D, g: PyxGrid, u: nu
 }): void;
 /** a standing glow of dots for a hover that hasn't pressed anything yet. `at` is the button's center (the grid's units); `hole`
  *  (the button's box) is left clear so the button stays on top.
- *  With `from` (the pointer) the dots stream level into the button from the pointer's side (straight across, they never turn
- *  to follow it), thickest at the button; without it they gather round the button. `amount` 0..1: at 0 nothing; as it rises there are more of them, bigger.
+ *  With `from` (a hover is on: the pointer) the dots stream level into the button from both sides, mirrored at it (straight
+ *  across, they never turn to follow the pointer), thickest at the button; without it they gather round the button. `amount` 0..1: at 0 nothing; as it rises there are more of them, bigger.
  *  Warm by the button, cool further out. They move with `ms`, so a held hover stays alive */
 export declare function drawPyxGlow(ctx: CanvasRenderingContext2D, g: PyxGrid, amount: number, ms: number, s: PyxSettings, colors: string[], at: {
     x: number;

@@ -368,11 +368,9 @@ function drawPyxGlow(ctx, g, amount, ms, s, colors, at, from, hole) {
     }
     let v, f;
     if (from) {
-      const px = from.x < at.x ? -1 : 1, py = 0, pl = 1;
-      const len = Math.max(3 * cell, (0.15 + 0.8 * amount) * Math.max(T.w, T.h)), sx = at.x + px / pl * len, sy = at.y + py / pl * len;
-      const dx = at.x - sx, dy = at.y - sy;
-      const t = ((cx - sx) * dx + (cy - sy) * dy) / (len * len), q = Math.abs((cx - sx) * dy - (cy - sy) * dx) / len;
-      const W = Math.max(2 * cell, (0.35 + 0.65 * amount) * T.h * 0.6), along = t < 0 ? Math.exp(-((t * len / (3 * cell)) ** 2)) : t > 1 ? Math.exp(-(((t - 1) * len / (2.5 * cell)) ** 2)) : 1;
+      const len = Math.max(3 * cell, (0.15 + 0.8 * amount) * Math.max(T.w, T.h)), ax = Math.abs(cx - at.x), q = Math.abs(cy - at.y);
+      const t = 1 - ax / len, W = Math.max(2 * cell, (0.35 + 0.65 * amount) * T.h * 0.6);
+      const along = t < 0 ? Math.exp(-((t * len / (3 * cell)) ** 2)) : 1;
       const flow = 0.8 + 0.2 * Math.sin(t * len / (3 * cell) - ms / 90);
       v = (0.35 + 0.9 * amount) * (0.25 + 0.75 * clamp(t) ** 1.3) * along * Math.exp(-((q / W) ** 2)) * flow * (0.85 + 0.3 * hash(k, step, 61));
       f = 1 - clamp(t);
