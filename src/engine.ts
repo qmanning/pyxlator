@@ -286,7 +286,7 @@ export function drawPyx(ctx: CanvasRenderingContext2D, g: PyxGrid, u: number, ms
     for (let k = 0; k < g.n; k++) {
         if (!g.inside[k]) continue;
         const x = T.x + (k % g.cols) * cell, y = T.y + Math.floor(k / g.cols) * cell, into = R - g.d[k];
-        let v = 0, ci = 0;
+        let v = 0, ci = 0, sparkle = false;
         if (bandH > 0.5) {   // the band along the button's edge: densest at the edge, a rainbow fringe on top
             const top = bandH * (1 - 0.22 * (g.lat[k] / g.maxLat) ** 2), f = g.depth[k] / top;
             if (f < 1.15) {
@@ -308,7 +308,7 @@ export function drawPyx(ctx: CanvasRenderingContext2D, g: PyxGrid, u: number, ms
             const tv = edge * tAmp * (0.5 + 0.5 * hash(k, tStep, 13));
             const outline = g.e[k] < cell * 1.1 && (k + Math.floor(k / g.cols)) & 1 ? tAmp * 0.9 : 0;
             const best = Math.max(tv, outline);
-            if (best > v) { v = best; ci = hash(k, 1, 19) * 0.3 + g.corner[k] / g.diag + u * 0.5; }
+            if (best > v) { v = best; ci = hash(k, 1, 19) * 0.3 + g.corner[k] / g.diag + u * 0.5; sparkle = true; }
         }
         if (tail > 0 && v > 0) {   // every dot left winks out at its own moment, blinking as it goes: never a sudden stop
             const life = 0.06 + 0.94 * hash(k, 0, 29) ** 1.5;
@@ -322,7 +322,8 @@ export function drawPyx(ctx: CanvasRenderingContext2D, g: PyxGrid, u: number, ms
         // each dot its own size, the same every frame. Applied after the cap, so dots that are already full size (the edge
         // tingle, the dome's front) vary too instead of all clamping to one size
         const jit = s.sizeJitter ? 1 + (hash(k, 0, 41) * 2 - 1) * s.sizeJitter : 1;
-        dot(paths[bandAt(ci, g.bay2[k], nB)], x, y, cell, Math.min(1, v) * jit);
+        // a sparkle's strength only decides whether it shows: every sparkle is one size (sizeJitter alone varies it)
+        dot(paths[bandAt(ci, g.bay2[k], nB)], x, y, cell, (sparkle ? 1 : Math.min(1, v)) * jit);
     }
     // the reveal: what's under the effect shows where the dome has passed (the picture of the old content is cut away there)
     if (mctx && mimg && o.mask) {

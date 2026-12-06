@@ -274,7 +274,7 @@ function drawPyx(ctx, g, u, ms, s, colors, o = {}) {
   for (let k = 0; k < g.n; k++) {
     if (!g.inside[k]) continue;
     const x = T.x + k % g.cols * cell, y = T.y + Math.floor(k / g.cols) * cell, into = R - g.d[k];
-    let v = 0, ci = 0;
+    let v = 0, ci = 0, sparkle = false;
     if (bandH > 0.5) {
       const top = bandH * (1 - 0.22 * (g.lat[k] / g.maxLat) ** 2), f = g.depth[k] / top;
       if (f < 1.15) {
@@ -302,6 +302,7 @@ function drawPyx(ctx, g, u, ms, s, colors, o = {}) {
       if (best > v) {
         v = best;
         ci = hash(k, 1, 19) * 0.3 + g.corner[k] / g.diag + u * 0.5;
+        sparkle = true;
       }
     }
     if (tail > 0 && v > 0) {
@@ -314,7 +315,7 @@ function drawPyx(ctx, g, u, ms, s, colors, o = {}) {
     v *= s.intensity;
     if (v < 0.14 || v <= g.bay[k] * 0.55) continue;
     const jit = s.sizeJitter ? 1 + (hash(k, 0, 41) * 2 - 1) * s.sizeJitter : 1;
-    dot(paths[bandAt(ci, g.bay2[k], nB)], x, y, cell, Math.min(1, v) * jit);
+    dot(paths[bandAt(ci, g.bay2[k], nB)], x, y, cell, (sparkle ? 1 : Math.min(1, v)) * jit);
   }
   if (mctx && mimg && o.mask) {
     mctx.putImageData(mimg, 0, 0);
