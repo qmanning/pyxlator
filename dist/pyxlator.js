@@ -357,7 +357,7 @@ function drawPyx(ctx, g, u, ms, s, colors, o = {}) {
 function drawPyxGlow(ctx, g, amount, ms, s, colors, at, from, hole) {
   if (amount <= 5e-3) return;
   const cell = g.cell, T = g.T, nB = Math.max(1, colors.length), paths = Array.from({ length: nB }, () => new Path2D());
-  const L = (0.08 + 0.5 * amount) * Math.max(T.w, T.h), step = Math.floor(ms / 110), flick = Math.floor(ms / 50);
+  const L = (0.08 + 0.5 * amount) * Math.max(T.w, T.h), step = Math.floor(ms / 110), flick = Math.floor(ms / 50), ring01 = (f) => f * 0.85;
   for (let k = 0; k < g.n; k++) {
     if (!g.inside[k]) continue;
     const i = k % g.cols, j = Math.floor(k / g.cols), x = T.x + i * cell, y = T.y + j * cell;
@@ -366,23 +366,36 @@ function drawPyxGlow(ctx, g, amount, ms, s, colors, at, from, hole) {
       const hx = Math.abs(cx - (hole.x + hole.w / 2)) - (hole.w / 2 - hole.r), hy = Math.abs(cy - (hole.y + hole.h / 2)) - (hole.h / 2 - hole.r);
       if (Math.hypot(Math.max(hx, 0), Math.max(hy, 0)) + Math.min(Math.max(hx, hy), 0) - hole.r < cell * 0.75) continue;
     }
-    let v, f;
+    let v = 0, ci, organic = false;
     if (from) {
-      const len = Math.max(3 * cell, (0.15 + 0.8 * amount) * Math.max(T.w, T.h)), ax = Math.abs(cx - at.x), q = Math.abs(cy - at.y);
-      const t = 1 - ax / len, W = Math.max(2 * cell, (0.35 + 0.65 * amount) * T.h * 0.6);
-      const along = t < 0 ? Math.exp(-((t * len / (3 * cell)) ** 2)) : 1;
-      const flow = 0.8 + 0.2 * Math.sin(t * len / (3 * cell) - ms / 90);
-      v = (0.35 + 0.9 * amount) * (0.25 + 0.75 * clamp(t) ** 1.3) * along * Math.exp(-((q / W) ** 2)) * flow * (0.85 + 0.3 * hash(k, step, 61));
-      f = 1 - clamp(t);
+      organic = true;
+      const tsec = ms / 1e3, ax = Math.abs(cx - at.x), q = Math.abs(cy - at.y), side = cx < at.x ? 0 : 1;
+      const lw = Math.max(2 * cell, T.h / 3);
+      const n = 0.6 * vn(cy / lw + tsec * 0.9 + side * 17, 71) + 0.4 * vn(cy / (lw * 0.45) - tsec * 1.6 + side * 29, 73);
+      const rv = s.riseVariance ?? 1, base = Math.max(3 * cell, (0.12 + 0.55 * amount) * Math.max(T.w, T.h));
+      const reach = base * Math.max(0.15, 0.8 + (n - 0.5) * 1.1 * Math.max(0.35, rv)), t = 1 - ax / reach;
+      const W = Math.max(2 * cell, (0.45 + 0.75 * amount) * T.h * 0.55 * (0.8 + 0.4 * n));
+      const lane = Math.exp(-((q / W) ** 2));
+      if (t > 0) {
+        const tip = Math.exp(-(((t - 0.1) / 0.09) ** 2));
+        v = (0.55 * clamp(t) ** 0.8 + 0.55 * tip) * lane;
+        v *= 0.55 + 0.9 * vn(ax / (5 * cell) + tsec * 9, 77 + side);
+        v *= 0.7 + 0.6 * hash(k, Math.floor(ms / 90), 23);
+        v *= 0.45 + 0.75 * amount;
+      } else if (t > -0.7 && hash(k, Math.floor(ms / 70), 37) < 0.07 * (1 + t / 0.7) * lane * (0.4 + amount)) {
+        v = 0.6;
+      }
+      ci = ring01(clamp((1.1 - (1 - t)) / 0.8)) + 0.3 * n + g.rnd[k] * 0.05;
     } else {
-      f = Math.hypot(cx - at.x, cy - at.y) / L;
+      const f = Math.hypot(cx - at.x, cy - at.y) / L;
       v = amount * Math.exp(-(f ** 1.6)) * (0.8 + 0.4 * hash(k, step, 61));
+      ci = clamp(f * 0.6) * 0.85 + g.rnd[k] * 0.05;
     }
     if (s.glitch && hash(k, flick, 63) < 0.08 * s.glitch) v *= 0.3;
     v *= s.intensity;
-    if (v < 0.14 || v <= g.bay[k] * 0.9) continue;
+    if (v < 0.14 || v <= (organic ? 0.45 * g.bay[k] + 0.55 * hash(k, 0, 79) : g.bay[k]) * (organic ? 0.75 : 0.9)) continue;
     const jit = s.sizeJitter ? 1 + (hash(k, 0, 41) * 2 - 1) * s.sizeJitter : 1;
-    dot(paths[bandAt(clamp(f * 0.6) * 0.85 + g.rnd[k] * 0.05, g.bay2[k], nB)], x, y, cell, Math.min(1, v) * jit);
+    dot(paths[bandAt(ci, g.bay2[k], nB)], x, y, cell, Math.min(1, v) * jit);
   }
   colors.forEach((c, i) => {
     ctx.fillStyle = c;
